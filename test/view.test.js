@@ -1,0 +1,69 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const request = require('supertest');
+const { Types } = require('mongoose');
+const app = require('../src/app');
+const User = require('../src/models/User');
+const Drama = require('../src/models/Drama');
+const Episode = require('../src/models/Episode');
+const ViewEvent = require('../src/models/ViewEvent');
+const { createAccessToken } = require('../src/services/token.service');
+const { useAnalyticsDatabase } = require('../test-support/analyticsDatabase');
+
+useAnalyticsDatabase();
+const path = '/api/v1/analytics/view';
+
+// Verify identity, category snapshots, qualification, replay and expiry.
+test('POST /analytics/view records cumulative playback for its owner only', async () => {
+  const user = await User.create({ type: 'guest' });
+  const token = 'Bearer ' + createAccessToken(user);
+  const category = new Types.ObjectId();
+  const drama = await Drama.create({ title: 'Test', status: 'published', categoryIds: [category] });
+  const episode = await Episode.create({
+    dramaId: drama._id, episodeNumber: 1, status: 'ready', durationSeconds: 20, hlsPath: 'a/master.m3u8',
+  });
+  const play = '/api/v1/episodes/' + episode.id + '/play';
+  await request(app).get(play).set('Authorization', token).set('DNT', '1').expect(200);
+  assert.equal(await ViewEvent.countDocuments(), 0);
+  const result = await request(app).get(play).set('Authorization', token).expect(200);
+  const { playbackId } = result.body.data;
+  const sample = { playbackId, activeSeconds: 20, uniqueSeconds: 18 };
+  await request(app).get(play).set('Authorization', token).set('X-Playback-Id', playbackId).expect(200);
+  await request(app).post(path).send(sample).expect(401);
+  const other = await User.create({ type: 'guest' });
+  await request(app).post(path).set('Authorization', 'Bearer ' + createAccessToken(other)).send(sample).expect(404);
+
+  // Send an authenticated report.
+  function report(body) {
+    return request(app).post(path).set('Authorization', token).send(body);
+  }
+
+  await report({ ...sample, completed: true }).expect(400);
+  await report(sample).expect(400);
+  await Drama.updateOne({}, { categoryIds: [] });
+  await ViewEvent.updateOne({}, { startedAt: new Date(Date.now() - 25000) });
+  const partial = await report({ ...sample, activeSeconds: 9, uniqueSeconds: 8 }).expect(200);
+  assert.equal(partial.body.data.qualified, false);
+  const full = await report(sample).expect(200);
+  assert.equal(full.body.data.completed, true);
+  await report(sample).expect(200);
+  const [event] = await ViewEvent.find();
+  assert.equal(await ViewEvent.countDocuments(), 1);
+  assert.ok(event.categoryIds[0].equals(category));
+  assert.ok(event.episodeId.equals(episode._id));
+  assert.ok(event.dramaId.equals(drama._id));
+  assert.notEqual(event.viewerKey, user.id);
+  await ViewEvent.updateOne({}, { startedAt: new Date(Date.now() - 86400001) });
+  await report(sample).expect(404);
+});
+
+// Verify excessive invalid requests also consume the account quota.
+test('POST /analytics/view throttles bursts', async () => {
+  const token = 'Bearer ' + createAccessToken(await User.create({ type: 'guest' }));
+  let response;
+  for (let index = 0; index < 61; index++) {
+    response = await request(app).post(path).set('Authorization', token).send({});
+    if (response.status === 429) break;
+  }
+  assert.equal(response.status, 429);
+});

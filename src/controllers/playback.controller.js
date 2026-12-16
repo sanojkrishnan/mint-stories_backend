@@ -1,0 +1,39 @@
+/** Creates handlers for short-lived signed HLS playback. */
+function createPlaybackController(playbackService) {
+  /** Returns the signed master-playlist URL for an available episode. */
+  async function getPlayUrl(request, response) {
+    const data = await playbackService.createPlayUrl(
+      request.validatedParams.episodeId,
+      request,
+    );
+    response.set('Cache-Control', 'private, no-store');
+    response.status(200).json({ success: true, data });
+  }
+
+  // Save a preference without accepting a client-supplied account or series ID.
+  async function setSeriesQuality(request, response) {
+    const data = await playbackService.setSeriesQuality(
+      request.validatedParams.episodeId, request.user._id, request.validatedBody.quality,
+    );
+    response.json({ success: true, data });
+  }
+
+  /** Streams one signed HLS manifest or media segment from object storage. */
+  async function streamAsset(request, response) {
+    const assetValue = request.validatedParams.asset;
+    const assetPath = Array.isArray(assetValue) ? assetValue.join('/') : assetValue;
+    response.set('Cache-Control', 'private, no-store');
+    await playbackService.streamAsset({
+      episodeId: request.validatedParams.episodeId,
+      assetPath,
+      expires: request.validatedQuery.expires,
+      signature: request.validatedQuery.signature,
+      request,
+      response,
+    });
+  }
+
+  return { getPlayUrl, streamAsset, setSeriesQuality };
+}
+
+module.exports = { createPlaybackController };

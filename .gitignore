@@ -1,0 +1,11 @@
+﻿node_modules/
+.env
+.env.*
+!.env.example
+dist/
+local-covers/
+local-video/
+local-video/
+local-covers/
+*.log
+.DS_Store

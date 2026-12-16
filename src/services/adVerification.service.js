@@ -1,0 +1,30 @@
+const { verify } = require('node:crypto');
+const { ApiError } = require('../middleware/errorHandler');
+let keys = [];
+let expires = 0;
+
+// Validate the untouched query bytes before reading any reward identifiers.
+module.exports = async function verifyAd(url) {
+  const invalid = new ApiError('Invalid reward.', 403, 'INVALID_REWARD');
+  const raw = url.slice(url.indexOf('?') + 1);
+  const match = /^(.+)&signature=([\w-]+={0,2})&key_id=(\d+)$/.exec(raw);
+  if (!match || !process.env.ADMOB_UNIT_ID) throw invalid;
+  if (Date.now() >= expires) {
+    const response = await fetch('https://www.gstatic.com/admob/reward/verifier-keys.json',
+      { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new ApiError('Verification unavailable.', 503);
+    keys = (await response.json()).keys;
+    expires = Date.now() + 3600000;
+  }
+  const key = keys.find(item => String(item.keyId) === match[3]);
+  if (!key || !verify('sha256', Buffer.from(match[1]), key.pem, Buffer.from(match[2], 'base64url'))) {
+    throw invalid;
+  }
+  const query = new URLSearchParams(match[1]);
+  const userId = query.get('user_id');
+  const transaction = query.get('transaction_id');
+  const target = /^(episode|task):([a-f0-9]{24})$/.exec(query.get('custom_data'));
+  if (!target || !/^[a-f0-9]{24}$/.test(userId) || !transaction ||
+      !query.get('ad_unit') || !process.env.ADMOB_UNIT_ID.split(',').some(unit => unit.trim().split('/').at(-1) === query.get('ad_unit'))) throw invalid;
+  return { userId, transaction, kind: target[1], id: target[2] };
+};
