@@ -39,7 +39,16 @@ function createAuthController(authService) {
     response.status(202).json({ success: true, data: await authService.google(request.body.idToken) });
   }
 
-  return { google, createGuest, refresh, logout, requestOtp, verifyOtp };
+  // Return the standard session envelope or an accepted delivery request.
+  function password(operation) {
+    // Forward only validated input and the authorized viewer.
+    return async function handlePassword(request, response) {
+      const data = await authService.passwords[operation](request.body, request.user);
+      response.status(operation === 'request' ? 202 : 200).json({ success: true, data });
+    };
+  }
+
+  return { password, google, createGuest, refresh, logout, requestOtp, verifyOtp };
 }
 
 module.exports = { createAuthController };

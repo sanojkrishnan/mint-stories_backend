@@ -120,6 +120,36 @@ test('GET /api/v1/home fills all sections from the temporary database', async ()
   )));
 });
 
+// Combine archived and live views without counting current snapshots or unqualified starts.
+test('series cards share qualified view counts across catalogue endpoints', async () => {
+  const { published } = await insertCatalogueFixture();
+  const { utcDay, dayMilliseconds } = require('../src/services/dailyStats.service');
+  const today = utcDay(new Date());
+  const dramas = [{ scopeId: published._id, views: 1200 }];
+  await require('../src/models/DailyStats').create([
+    { day: new Date(today.getTime() - 4 * dayMilliseconds), dramas },
+    { day: today, dramas },
+  ]);
+  const event = { dramaId: published._id, episodeId: new mongoose.Types.ObjectId(), startedAt: today,
+    viewerKey: 'viewer', viewerType: 'guest', durationSeconds: 60,
+    expiresAt: new Date(today.getTime() + dayMilliseconds) };
+  await require('../src/models/ViewEvent').create([
+    { ...event, playbackId: 'view', qualifiedAt: new Date() },
+    { ...event, playbackId: 'start' },
+  ]);
+  const home = (await request(app).get('/api/v1/home').expect(200)).body.data;
+  for (const section of [home.banners, home.newReleases, home.trending, home.byCategory[0].dramas]) {
+    assert.equal(section[0].viewCount, 1201);
+  }
+  assert.equal(home.banners[1].viewCount, 0);
+  for (const path of ['dramas', 'search?q=moon', 'home/trending']) {
+    const result = await request(app).get('/api/v1/' + path).expect(200);
+    assert.equal(result.body.data.items[0].viewCount, 1201);
+  }
+  const detail = await request(app).get('/api/v1/dramas/' + published.id).expect(200);
+  assert.equal(detail.body.data.viewCount, 1201);
+});
+
 /** Verifies seed upserts are repeatable against MongoDB unique indexes. */
 test('catalogue seed can run twice without duplicating MongoDB records', async () => {
   await seedDatabase({ connect: noopConnect, disconnect: noopDisconnect, nodeEnv: 'test' });

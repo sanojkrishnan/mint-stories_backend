@@ -1,0 +1,69 @@
+const { Release, PushDevice } = require('../models/Release');
+const Drama = require('../models/Drama');
+
+// Store only explicitly opted-in installations.
+exports.subscribe = async function subscribe(userId, { token, enabled }) {
+  if (enabled) await PushDevice.updateOne({ token }, { $set: { userId } }, { upsert: true });
+  else await PushDevice.deleteOne({ token, userId });
+  return { enabled };
+};
+
+// Send small batches without delaying publication or exposing device tokens.
+async function broadcast(title, body, dramaId) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (process.env.EXPO_ACCESS_TOKEN) headers.Authorization = 'Bearer ' + process.env.EXPO_ACCESS_TOKEN;
+  let last;
+  while (true) {
+    const devices = await PushDevice.find(last ? { _id: { $gt: last } } : {}).sort('_id').limit(100).lean();
+    if (!devices.length) return;
+    const messages = devices.map(device => ({
+      to: device.token, title, body, data: { dramaId }, sound: 'default', channelId: 'releases',
+    }));
+    const result = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST', headers, body: JSON.stringify(messages), signal: AbortSignal.timeout(10000),
+    });
+    if (!result.ok) throw new Error('Push request rejected');
+    const { data } = await result.json();
+    const expired = devices.filter((device, index) =>
+      data[index]?.details?.error === 'DeviceNotRegistered');
+    if (expired.length) await PushDevice.deleteMany({ _id: { $in: expired.map(device => device._id) } });
+    if (devices.length < 100) return;
+    last = devices.at(-1)._id;
+  }
+}
+
+// Record a release once, even when concurrent uploads or admin saves retry.
+exports.publish = async function publish(document, episode = false) {
+  try {
+    if (!document || (episode && (document.status !== 'ready' || !document.hlsPath))) return;
+    const drama = episode ? await Drama.findById(document.dramaId) : document;
+    if (drama?.status !== 'published') return;
+    const source = (episode ? 'episode:' : 'series:') + document._id;
+    const result = await Release.updateOne({ source }, { $setOnInsert: {
+      dramaId: drama._id, episodeId: episode ? document._id : undefined,
+    } }, { upsert: true });
+    if (!result.upsertedCount) return;
+    const title = episode ? 'New episode' : 'New series';
+    const body = drama.title + (episode ? ' - Episode ' + document.episodeNumber : '');
+    void broadcast(title, body, drama.id).catch(() => console.warn('Release push delivery failed.'));
+  } catch (error) {
+    if (error.code !== 11000) console.warn('Could not record release.');
+  }
+};
+
+// Resolve current publication state before revealing any titles.
+exports.list = async function list() {
+  const records = await Release.find().sort({ createdAt: -1 }).limit(100)
+    .populate({ path: 'dramaId', match: { status: 'published' }, select: 'title' })
+    .populate({ path: 'episodeId', match: { status: 'ready', hlsPath: { $type: 'string', $ne: '' } },
+      select: 'episodeNumber dramaId' }).lean();
+  const items = [];
+  for (const record of records) {
+    const { dramaId: drama, episodeId: episode } = record;
+    if (!drama || (record.source.startsWith('episode:') && !episode?.dramaId.equals(drama._id))) continue;
+    items.push({ id: record._id, dramaId: drama._id, title: drama.title,
+      episodeNumber: episode?.episodeNumber, createdAt: record.createdAt });
+    if (items.length === 30) break;
+  }
+  return items;
+};

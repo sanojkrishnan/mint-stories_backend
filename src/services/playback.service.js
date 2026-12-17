@@ -64,7 +64,7 @@ function createPlaybackService({
     const playbackId = request.user && request.get('DNT') !== '1'
       ? await startPlayback(episode, request.user, request.get('X-Playback-Id'))
       : undefined;
-    return { url, playbackId, quality, preferred, qualities: available, expiresAt: new Date(expiresAt * 1000).toISOString() };
+    return { url, playbackId, allowBanner: request.user.type === 'registered', quality, preferred, qualities: available, expiresAt: new Date(expiresAt * 1000).toISOString() };
   }
 
   /** Streams a signed HLS asset, rewriting manifest references to signed URLs. */

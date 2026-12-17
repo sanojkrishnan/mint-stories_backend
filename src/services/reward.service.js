@@ -37,7 +37,7 @@ exports.unlock = async function unlock(user, { episodeId }) {
     _id: user._id, type: 'registered', coins: { $gte: price }, unlocks: { $ne: episodeId },
   }, { $inc: { coins: -price }, $addToSet: { unlocks: episodeId } });
   if (!result.matchedCount && !await User.exists({ _id: user._id, unlocks: episodeId })) {
-    throw new ApiError('Earn more coins or watch an ad.', 409, 'LOW_BALANCE');
+    throw new ApiError('Earn more Mint Coins or watch an ad.', 409, 'LOW_BALANCE');
   }
   return { unlocked: true };
 };

@@ -4,6 +4,13 @@ const Joi = require("joi");
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
+// Isolated test runs can start on a clean checkout without permanent signing keys.
+if (process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'production') {
+  for (const name of ['JWT_ACCESS_SECRET', 'JWT_ADMIN_SECRET', 'OTP_HASH_SECRET', 'PLAYBACK_SIGNING_SECRET']) {
+    if (!process.env[name]) process.env[name] = require('node:crypto').randomBytes(48).toString('hex');
+  }
+}
+
 const environmentSchema = Joi.object({
   NODE_ENV: Joi.string()
     .valid("development", "test", "production")
@@ -13,34 +20,10 @@ const environmentSchema = Joi.object({
     .uri({ scheme: ["mongodb", "mongodb+srv"] })
     .default("mongodb://127.0.0.1:27017/mint_stories"),
   CORS_ORIGINS: Joi.string().default("http://localhost:5173"),
-  JWT_ACCESS_SECRET: Joi.when("NODE_ENV", {
-    is: "production",
-    then: Joi.string().min(32).required(),
-    otherwise: Joi.string()
-      .min(32)
-      .default("local-development-jwt-secret-change-before-deploying"),
-  }),
-  OTP_HASH_SECRET: Joi.when("NODE_ENV", {
-    is: "production",
-    then: Joi.string().min(32).required(),
-    otherwise: Joi.string()
-      .min(32)
-      .default("local-development-otp-secret-change-before-deploying"),
-  }),
-  JWT_ADMIN_SECRET: Joi.when("NODE_ENV", {
-    is: "production",
-    then: Joi.string().min(32).required(),
-    otherwise: Joi.string()
-      .min(32)
-      .default("local-development-admin-jwt-secret-change-before-deploying"),
-  }),
-  PLAYBACK_SIGNING_SECRET: Joi.when("NODE_ENV", {
-    is: "production",
-    then: Joi.string().min(32).required(),
-    otherwise: Joi.string()
-      .min(32)
-      .default("local-development-playback-secret-change-before-deploying"),
-  }),
+  JWT_ACCESS_SECRET: Joi.string().min(32).required(),
+  OTP_HASH_SECRET: Joi.string().min(32).required(),
+  JWT_ADMIN_SECRET: Joi.string().min(32).required(),
+  PLAYBACK_SIGNING_SECRET: Joi.string().min(32).required(),
   R2_ACCOUNT_ID: Joi.when("NODE_ENV", {
     is: "production",
     then: Joi.string().min(1).required(),

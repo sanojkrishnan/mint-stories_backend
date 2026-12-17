@@ -49,6 +49,9 @@ function createAdminMediaService({
       const updatedEpisode = await EpisodeModel.findByIdAndUpdate(episodeId, {
         $set: changes,
       }, { new: true, runValidators: true });
+      if (EpisodeModel === Episode && !episode.hlsPath) {
+        await require('./release.service').publish(updatedEpisode, true);
+      }
       return updatedEpisode;
     } catch (error) {
       if (error instanceof ApiError) {

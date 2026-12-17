@@ -10,7 +10,7 @@ const ADMIN_TOKEN_LIFETIME_SECONDS = 60 * 60;
 /** Signs an access token for a user for the configured 15-minute lifetime. */
 function createAccessToken(user) {
   return jwt.sign(
-    { sub: String(user._id), accountType: user.type },
+    { sub: String(user._id), accountType: user.type, sessionVersion: user.sessionVersion ?? 0 },
     environment.jwtAccessSecret,
     { algorithm: 'HS256', expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, issuer: 'mint-stories-api' },
   );

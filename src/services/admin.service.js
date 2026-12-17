@@ -1,3 +1,4 @@
+const releases = require('./release.service');
 const AdminUser = require('../models/AdminUser');
 const Drama = require('../models/Drama');
 const Episode = require('../models/Episode');
@@ -54,11 +55,15 @@ function createAdminService({
 
   /** Creates a document in the selected admin-managed collection. */
   async function create(model, values) {
-    return model.create(values);
+    const document = await model.create(values);
+    if (model === Drama && document.status === 'published') await releases.publish(document);
+    return document;
   }
 
   /** Updates a document while applying schema validation. */
   async function update(model, id, values) {
+    const publishing = model === Drama && values.status === 'published';
+    const previous = publishing && await model.findById(id).select('status');
     const document = await model.findByIdAndUpdate(id, { $set: values }, {
       new: true,
       runValidators: true,
@@ -66,6 +71,7 @@ function createAdminService({
     if (!document) {
       throw new ApiError('The requested record was not found.', 404, 'NOT_FOUND');
     }
+    if (publishing && previous?.status !== 'published') await releases.publish(document);
     return document;
   }
 

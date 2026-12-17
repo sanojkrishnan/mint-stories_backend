@@ -217,7 +217,12 @@ function createFakeCatalogueModels({ categories = [], dramas = [], episodes = []
     return matchesRows;
   }
 
-  return { CategoryModel, DramaModel, EpisodeModel, WatchHistoryModel };
+  // Default fixture dramas have no qualified playback sessions.
+  async function readViews() {
+    return new Map();
+  }
+
+  return { CategoryModel, DramaModel, EpisodeModel, WatchHistoryModel, readViews };
 }
 
 module.exports = { createFakeCatalogueModels };

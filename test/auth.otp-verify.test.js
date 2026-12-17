@@ -22,6 +22,41 @@ function createTestContext() {
   return { app, models, sentMessages };
 }
 
+// Substitute only the external Google signature check and exercise the full OTP exchange.
+test('Google login requires the configured audience and OTP before granting Mint Coins', async context => {
+  const { OAuth2Client } = require('google-auth-library');
+  const { app, models, sentMessages } = createTestContext();
+  const previous = process.env.GOOGLE_WEB_CLIENT_ID;
+  // Restore local settings without copying credentials into the test.
+  context.after(() => {
+    if (previous === undefined) delete process.env.GOOGLE_WEB_CLIENT_ID;
+    else process.env.GOOGLE_WEB_CLIENT_ID = previous;
+  });
+  const idToken = 'test-identity';
+  const email = 'google@example.com';
+  delete process.env.GOOGLE_WEB_CLIENT_ID;
+  await request(app).post('/api/v1/auth/google').send({ idToken }).expect(503);
+  process.env.GOOGLE_WEB_CLIENT_ID = 'test.apps.googleusercontent.com';
+  // Provide the same verified identity on both requests.
+  context.mock.method(OAuth2Client.prototype, 'verifyIdToken', async options => {
+    assert.equal(options.audience, process.env.GOOGLE_WEB_CLIENT_ID);
+    assert.equal(options.idToken, idToken);
+    return { getPayload: () => ({ email, email_verified: true, sub: 'google-user', name: 'Sam' }) };
+  });
+  const guest = await request(app).post('/api/v1/auth/guest').send({}).expect(201);
+  const bearer = 'Bearer ' + guest.body.data.accessToken;
+  const profile = await request(app).get('/api/v1/me').set('Authorization', bearer).expect(200);
+  assert.equal(profile.body.data.googleWebClientId, process.env.GOOGLE_WEB_CLIENT_ID);
+  const challenge = await request(app).post('/api/v1/auth/google').send({ idToken }).expect(202);
+  assert.deepEqual(challenge.body.data, { email });
+  assert.equal(models.users[0].type, 'guest');
+  await request(app).post('/api/v1/auth/otp/verify').set('Authorization', bearer)
+    .send({ email, idToken, code: sentMessages[0].code }).expect(200);
+  assert.equal(models.users[0].displayName, 'Sam');
+  assert.equal(models.users[0].googleId, 'google-user');
+  assert.equal(models.users[0].coins, 100);
+});
+
 /** Requests an OTP and returns the captured code for an isolated test case. */
 async function requestTestCode(app, sentMessages, emailAddress = 'reader@example.com') {
   await request(app).post('/api/v1/auth/otp/request').send({ email: emailAddress });

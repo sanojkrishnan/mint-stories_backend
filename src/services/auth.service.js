@@ -28,6 +28,7 @@ function createAuthService({
 
     await RefreshTokenModel.create({
       userId: user._id,
+      sessionVersion: user.sessionVersion ?? 0,
       tokenHash: tokens.hashRefreshToken(refreshToken),
       expiresAt: new Date(now.getTime() + tokens.REFRESH_TOKEN_LIFETIME_MS),
       createdAt: now,
@@ -62,7 +63,7 @@ function createAuthService({
 
     const user = await UserModel.findById(tokenRecord.userId);
 
-    if (!user) {
+    if (!user || (tokenRecord.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
       throw new ApiError('Refresh token is invalid or expired.', 401, 'INVALID_REFRESH_TOKEN');
     }
 
@@ -76,7 +77,8 @@ function createAuthService({
   }
 
   /** Stores a hashed email code and sends it through the email service. */
-  async function requestOtp(emailAddress) {
+  async function requestOtp(destination, prefix = '') {
+    const emailAddress = prefix + destination;
     const code = tokens.createOtpCode();
     const codeHash = tokens.hashOtpCode(emailAddress, code);
     const now = clock();
@@ -90,7 +92,7 @@ function createAuthService({
     });
 
     try {
-      await email.sendOtp(emailAddress, code);
+      await email.sendOtp(destination, code);
     } catch (_error) {
       await OtpCodeModel.deleteMany({ email: emailAddress, codeHash });
       throw new ApiError('Code delivery is currently unavailable.', 503, 'EMAIL_UNAVAILABLE');
@@ -106,6 +108,12 @@ function createAuthService({
   async function verifyOtp(emailAddress, code, authenticatedUser = null, idToken, displayName) {
     const identity = idToken && await verifyGoogle(idToken);
     if (identity && identity.email !== emailAddress) throw new ApiError('Email mismatch.', 400, 'INVALID_GOOGLE');
+    const consume = await checkCode(emailAddress, code);
+    return completeLogin(emailAddress, authenticatedUser, identity, displayName, consume);
+  }
+
+  // Count attempts and return a single-use operation bound to the checked record.
+  async function checkCode(emailAddress, code) {
     const now = clock();
     const otpRecord = await OtpCodeModel.findOneAndUpdate(
       {
@@ -121,6 +129,17 @@ function createAuthService({
       throw new ApiError('OTP is invalid, expired, or has no attempts remaining.', 400, 'INVALID_OTP');
     }
 
+    // Reject concurrent use or replacement of the same challenge.
+    return async function consume() {
+      const result = await OtpCodeModel.deleteOne({
+        _id: otpRecord._id, attempts: otpRecord.attempts, codeHash: otpRecord.codeHash,
+      });
+      if (result.deletedCount !== 1) throw new ApiError('Code already used.', 400, 'INVALID_OTP');
+    };
+  }
+
+  // Preserve guest records when creating the first verified account.
+  async function completeLogin(emailAddress, authenticatedUser, identity, displayName, consume) {
     const contact = emailAddress.startsWith('+') ? { phone: emailAddress } : { email: emailAddress };
     const existingUser = await UserModel.findOne(contact);
     if (authenticatedUser?.type === 'registered' && String(existingUser?._id) !== String(authenticatedUser._id)) {
@@ -130,15 +149,7 @@ function createAuthService({
       throw new ApiError('Google account mismatch.', 409, 'ACCOUNT_MISMATCH');
     }
 
-    const consumption = await OtpCodeModel.deleteOne({
-      _id: otpRecord._id,
-      attempts: otpRecord.attempts,
-      codeHash: otpRecord.codeHash,
-    });
-
-    if (consumption.deletedCount !== 1) {
-      throw new ApiError('OTP is invalid, expired, or has already been used.', 400, 'INVALID_OTP');
-    }
+    await consume();
 
     let user = existingUser;
     const name = identity?.displayName || displayName;
@@ -168,7 +179,10 @@ function createAuthService({
     return { email: identity.email };
   }
 
-  return { google, createGuest, refresh, logout, requestOtp, verifyOtp };
+  const passwords = require('./password.service')({
+    UserModel, RefreshTokenModel, OtpCodeModel, issueTokenPair, checkCode, requestOtp,
+  });
+  return { passwords, google, createGuest, refresh, logout, requestOtp, verifyOtp };
 }
 
 module.exports = { createAuthService };

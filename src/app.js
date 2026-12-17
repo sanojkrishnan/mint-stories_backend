@@ -89,6 +89,7 @@ function createApp(options = {}) {
   app.use('/api/v1/analytics', createViewRoutes({ userModel }));
   app.use('/api/v1', createPlaybackRoutes({ playbackService, userModel }));
   app.use('/api/v1', require('./routes/reward.routes')(userModel, adminUserModel));
+  app.use('/api/v1', require('./routes/release.routes')(userModel));
   app.use(notFoundHandler);
   app.use(globalErrorHandler);
 

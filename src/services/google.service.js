@@ -4,7 +4,7 @@ const client = new OAuth2Client();
 
 // Only trust a Google token issued for this app with verified contact details.
 module.exports = async function verifyGoogle(idToken) {
-  const audience = process.env.GOOGLE_WEB_CLIENT_ID;
+  const audience = process.env.GOOGLE_WEB_CLIENT_ID?.trim();
   if (!audience) throw new ApiError('Google sign-in unavailable.', 503, 'GOOGLE_DISABLED');
   try {
     const ticket = await client.verifyIdToken({ idToken, audience });

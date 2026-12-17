@@ -1,3 +1,4 @@
+const { addViewCounts, getSeriesViews } = require('./catalogueViews.service');
 const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Drama = require('../models/Drama');
@@ -14,6 +15,7 @@ function createCatalogueService({
   DramaModel = Drama,
   EpisodeModel = Episode,
   WatchHistoryModel = WatchHistory,
+  readViews = getSeriesViews,
 } = {}) {
   /** Returns published home sections and active categories from catalogue records. */
   async function getHome(limit = DEFAULT_PAGE_SIZE) {
@@ -43,6 +45,7 @@ function createCatalogueService({
       byCategory.push({ category, dramas });
     }
 
+    await addViewCounts(readViews, banners, trending, newReleases, ...byCategory.map(section => section.dramas));
     return { banners, trending, newReleases, byCategory };
   }
 
@@ -79,6 +82,7 @@ function createCatalogueService({
   // Read one extra ranked title to detect the end without counting all watchers.
   async function getTrendingPage({ page, limit }) {
     const items = await getTrendingDramas(limit + 1, (page - 1) * limit);
+    await addViewCounts(readViews, items);
     return { items: items.slice(0, limit), hasMore: items.length > limit };
   }
 
@@ -135,6 +139,7 @@ function createCatalogueService({
       DramaModel.countDocuments(filter),
     ]);
 
+    await addViewCounts(readViews, items);
     return { items, total, page, limit, pages: Math.ceil(total / limit) };
   }
 
@@ -155,6 +160,7 @@ function createCatalogueService({
       DramaModel.countDocuments(filter),
     ]);
 
+    await addViewCounts(readViews, items);
     return { items, total, page, limit, pages: Math.ceil(total / limit) };
   }
 
@@ -166,7 +172,9 @@ function createCatalogueService({
       throw new ApiError('Drama was not found.', 404, 'DRAMA_NOT_FOUND');
     }
 
-    return drama;
+    const items = [drama];
+    await addViewCounts(readViews, items);
+    return items[0];
   }
 
   /** Returns one page of ready episodes for a published drama. */

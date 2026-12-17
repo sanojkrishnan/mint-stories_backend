@@ -117,6 +117,8 @@ function createUserService({
       type: user.type,
       email: user.email || null,
       phone: user.phone || null,
+      googleWebClientId: user.type === 'guest' ? process.env.GOOGLE_WEB_CLIENT_ID?.trim() || null : undefined,
+      hasPassword: (user.sessionVersion ?? 0) > 0,
       coins: user.coins ?? 0,
       remainingPreviews: Math.max(0, 10 - (user.previews?.length ?? 0)),
       displayName: user.displayName || null,

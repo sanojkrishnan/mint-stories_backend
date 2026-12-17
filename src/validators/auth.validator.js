@@ -9,6 +9,15 @@ const contact = {
   email: Joi.string().trim().lowercase().email().max(254),
   phone: Joi.string().trim().pattern(/^\+[1-9]\d{7,14}$/),
 };
+const password = Joi.string().max(128).required();
+const newPassword = password.min(15);
+const passwordBodies = {
+  login: Joi.object({ ...contact, password }).xor('email', 'phone').required(),
+  request: Joi.object(contact).xor('email', 'phone').required(),
+  reset: Joi.object({ ...contact, code: Joi.string().pattern(/^\d{6}$/).required(), newPassword })
+    .xor('email', 'phone').required(),
+  change: Joi.object({ currentPassword: password, newPassword }).required(),
+};
 const idToken = Joi.string().max(8192);
 const otpRequestBodySchema = Joi.object(contact).xor('email', 'phone');
 const otpVerifyBodySchema = Joi.object({
@@ -40,6 +49,7 @@ function validateBody(schema) {
 }
 
 module.exports = {
+  passwordBodies,
   googleBody: Joi.object({ idToken: idToken.required() }),
   guestBodySchema,
   otpRequestBodySchema,
