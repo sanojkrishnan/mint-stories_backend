@@ -18,6 +18,8 @@ test('guest previews and social permissions', async () => {
   const episodes = await Episode.insertMany(Array.from({ length: 11 }, (_, index) => ({
     dramaId: drama.id, episodeNumber: index + 1, status: 'ready', hlsPath: 'a/master.m3u8',
   })));
+  user.completedEpisodes = episodes.map(item => item._id);
+  await user.save();
   const results = await Promise.allSettled(episodes.map(item => rewards.authorizePlayback(user, item)));
   assert.equal(results.filter(result => result.status === 'fulfilled').length, 10);
   assert.equal(results.find(result => result.status === 'rejected').reason.code, 'GUEST_LIMIT');
@@ -30,6 +32,9 @@ test('guest previews and social permissions', async () => {
   await request(app).post(path + '/comments').set('Authorization', auth).send({ text: 'Test' }).expect(403);
   await request(app).post('/api/v1/favorites/' + drama.id).set('Authorization', auth).expect(403);
   await request(app).get('/api/v1/rewards').set('Authorization', auth).expect(403);
+  const preview = await request(app).get('/api/v1/rewards/vip').set('Authorization', auth).expect(200);
+  assert.deepEqual(Object.keys(preview.body.data), ['products']);
+  assert.deepEqual(preview.body.data.products.map(item => item.price), [600, 1200, 10100]);
 });
 
 // Exercise the real wallet and task endpoints with separate viewer and admin tokens.
@@ -39,7 +44,10 @@ test('debits, approval and ad credits are idempotent', async () => {
   const admin = await Admin.create({ email: 'owner@example.com', passwordHash: 'example', role: 'super_admin' });
   const owner = 'Bearer ' + createAdminToken(admin);
   const drama = await Drama.create({ title: 'Member', status: 'published' });
-  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 1, status: 'ready', hlsPath: 'a/master.m3u8' });
+  const previous = await Episode.create({ dramaId: drama.id, episodeNumber: 5, status: 'ready', hlsPath: 'a/master.m3u8' });
+  user.completedEpisodes.push(previous._id);
+  await user.save();
+  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 6, status: 'ready', hlsPath: 'a/master.m3u8' });
   const path = '/api/v1/episodes/' + episode.id + '/play';
   await request(app).get(path).set('Authorization', auth).expect(403);
   const wallet = '/api/v1/rewards';
@@ -67,7 +75,10 @@ test('debits, approval and ad credits are idempotent', async () => {
 test('rewarded playback counts distinct ad receipts and costs no coins', async () => {
   const viewer = await User.create({ type: 'registered', email: 'ads@example.com', coins: 3 });
   const drama = await Drama.create({ title: 'Ads', status: 'published' });
-  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 1, status: 'ready', hlsPath: 'a/master.m3u8' });
+  const previous = await Episode.create({ dramaId: drama.id, episodeNumber: 5, status: 'ready', hlsPath: 'a/master.m3u8' });
+  viewer.completedEpisodes.push(previous._id);
+  await viewer.save();
+  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 6, status: 'ready', hlsPath: 'a/master.m3u8' });
   const ad = { kind: 'episode', id: episode.id, transaction: 'first', userId: viewer.id };
   await rewards.rewardAd(ad);
   await rewards.rewardAd(ad);

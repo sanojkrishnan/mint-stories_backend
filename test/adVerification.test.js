@@ -23,6 +23,13 @@ test('signed receipts bind the viewer, task and allowed ad unit', async context 
   assert.deepEqual(await verifyAd(url), { userId, kind: 'task', id, transaction: 'receipt' });
   await assert.rejects(verifyAd(url.replace(userId, id)), { code: 'INVALID_REWARD' });
   await assert.rejects(verifyAd(url.replace('task', 'episode')), { code: 'INVALID_REWARD' });
+  for (const timestamp of [Date.now(), Date.now() * 1000]) {
+    const date = new Date().toISOString().slice(0, 10);
+    const checkin = data.replace('task%3A' + id, 'checkin%3A' + date + '&timestamp=' + timestamp);
+    const proof = sign('sha256', Buffer.from(checkin), privateKey).toString('base64url');
+    const callback = '/rewards/verify?' + checkin + '&signature=' + proof + '&key_id=7';
+    assert.deepEqual(await verifyAd(callback), { userId, kind: 'checkin', id: date, transaction: 'receipt' });
+  }
   process.env.ADMOB_UNIT_ID = 'publisher/456';
   await assert.rejects(verifyAd(url), { code: 'INVALID_REWARD' });
 });

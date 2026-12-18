@@ -8,7 +8,7 @@ function useAnalyticsDatabase() {
 
   // Connect before issuing requests.
   before(async () => {
-    server = await MongoMemoryServer.create({ binary: { version: '7.0.14' } });
+    server = await MongoMemoryServer.create({ binary: { version: '7.0.24' } });
     await mongoose.connect(server.getUri());
   });
 

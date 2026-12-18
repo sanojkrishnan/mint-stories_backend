@@ -16,6 +16,12 @@ function notFoundHandler(_request, _response, next) {
 
 /** Sends API errors without disclosing unexpected internal error details. */
 function globalErrorHandler(error, _request, response, _next) {
+  if (error?.type === 'entity.too.large' || error?.type === 'encoding.unsupported') {
+    return response.status(error.status).json({
+      success: false, code: 'INVALID_BODY', message: 'Request body is too large or compressed.',
+    });
+  }
+
   if (error instanceof ApiError) {
     response.status(error.statusCode).json({
       success: false,

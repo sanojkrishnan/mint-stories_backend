@@ -6,11 +6,11 @@ const Drama = require('../models/Drama');
 const Episode = require('../models/Episode');
 const DailyStats = require('../models/DailyStats');
 const { ApiError } = require('../middleware/errorHandler');
-const { utcDay, dayMilliseconds } = require('./dailyStats.service');
+const { utcDay, dayMilliseconds, refreshOpenDays } = require('./dailyStats.service');
 
 // Reject impossible dates and bound the amount of daily data read per request.
 function dateRange(query) {
-  const to = query.to ? new Date(query.to) : utcDay(new Date());
+  const to = query.to ? new Date(query.to) : new Date(utcDay(new Date()).getTime() + dayMilliseconds);
   const from = query.from ? new Date(query.from) : new Date(to - 7 * dayMilliseconds);
   if (!(from < to) || to - from > 366 * dayMilliseconds ||
       (query.from && (from.toISOString().slice(0, 10) !== query.from ||
@@ -127,6 +127,7 @@ async function seriesSummary(dramaId, days, coverage, role) {
 // Read only the requested breakdown and expose gaps separately from genuine zero days.
 async function getAnalytics(report, query, dramaId, role) {
   const { from, to } = dateRange(query);
+  await refreshOpenDays(from, to);
   const scope = report === 'summary' ? 'dramas' : dramaId ? 'episodes' : report;
   const projection = 'day starts views viewers watchSeconds completions refreshedAt finalizedAt';
   const days = await DailyStats.find({ day: { $gte: from, $lt: to } }, projection + ' ' + scope)

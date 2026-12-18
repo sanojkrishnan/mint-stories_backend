@@ -1,5 +1,5 @@
 const fs = require('node:fs/promises');
-const os = require('node:os');
+const { writeMaster, validateRenditions } = require('./hlsManifest');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
@@ -20,7 +20,7 @@ function createAdminMediaService({
 } = {}) {
   /** Transcodes an uploaded source, stores HLS renditions, and marks the episode ready. */
   async function uploadEpisode(episodeId, upload) {
-    let workDirectory;
+    const workDirectory = path.dirname(upload.path);
 
     try {
       const episode = await EpisodeModel.findById(episodeId);
@@ -28,20 +28,14 @@ function createAdminMediaService({
         throw new ApiError('Episode was not found.', 404, 'NOT_FOUND');
       }
       // Keep the current video playable until a replacement is fully stored.
-      workDirectory = await fs.mkdtemp(path.join(os.tmpdir(), `mint-hls-${episodeId}-`));
       const outputDirectory = path.join(workDirectory, 'hls');
       const storagePrefix = 'episodes/' + episode._id + '/' + randomUUID();
       const useBundled = environment.nodeEnv === 'development' && bundledFfmpegPath;
       const executable = useBundled || ffmpegPath || bundledFfmpegPath || 'ffmpeg';
       const durationSeconds = await transcoder(upload.path, outputDirectory, executable);
+      const qualities = await validateRenditions(outputDirectory);
       await storageService.uploadDirectory(outputDirectory, storagePrefix);
-      const changes = { hlsPath: storagePrefix + '/master.m3u8', status: 'ready' };
-      const manifest = await fs.readFile(path.join(outputDirectory, 'master.m3u8'), 'utf8');
-      const entries = new Set(manifest.split(/\r?\n/));
-      changes.qualities = [];
-      for (const { name } of HLS_VARIANTS) {
-        if (entries.has(name + '/index.m3u8')) changes.qualities.push(name);
-      }
+      const changes = { hlsPath: storagePrefix + '/master.m3u8', status: 'ready', qualities };
       const filename = randomUUID() + '.jpg';
       await storageService.uploadFile(path.join(workDirectory, 'thumbnail.jpg'), 'covers/' + filename);
       changes.thumbnailUrl = '/api/v1/covers/' + filename;
@@ -59,10 +53,7 @@ function createAdminMediaService({
       }
       throw new ApiError('Video processing or storage failed.', 502, 'VIDEO_PROCESSING_FAILED');
     } finally {
-      if (workDirectory) {
-        await fs.rm(workDirectory, { recursive: true, force: true });
-      }
-      await fs.rm(path.dirname(upload.path), { recursive: true, force: true });
+      await fs.rm(workDirectory, { recursive: true, force: true });
     }
   }
 
@@ -88,16 +79,11 @@ async function transcodeToHls(inputPath, outputDirectory, ffmpegPath) {
       '-c:a', 'aac', '-b:a', '96k', '-ac', '2',
       '-force_key_frames', 'expr:gte(t,n_forced*4)', '-sc_threshold', '0',
       '-f', 'hls', '-hls_flags', 'independent_segments', '-hls_time', '4', '-hls_playlist_type', 'vod',
-      '-hls_segment_filename', segmentPattern, playlistPath,
+      '-master_pl_name', 'variant.m3u8', '-hls_segment_filename', segmentPattern, playlistPath,
     ]);
   }
 
-  let masterPlaylist = '#EXTM3U\n#EXT-X-VERSION:3\n';
-  for (const variant of HLS_VARIANTS) {
-    masterPlaylist += `#EXT-X-STREAM-INF:BANDWIDTH=${Math.ceil((variant.bandwidth + 96000) * 1.15)}\n`;
-    masterPlaylist += `${variant.name}/index.m3u8\n`;
-  }
-  await fs.writeFile(path.join(outputDirectory, 'master.m3u8'), masterPlaylist, 'utf8');
+  await writeMaster(outputDirectory);
   const playlist = await fs.readFile(path.join(outputDirectory, '360p', 'index.m3u8'), 'utf8');
   let duration = 0;
   for (const match of playlist.matchAll(/^#EXTINF:([\d.]+)/gm)) duration += Number(match[1]);
@@ -108,14 +94,23 @@ async function transcodeToHls(inputPath, outputDirectory, ffmpegPath) {
     '-i', inputPath, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=-2:720',
     '-q:v', '3', path.join(path.dirname(outputDirectory), 'thumbnail.jpg'),
   ]);
-  return Math.ceil(duration);
+  return Math.ceil(duration * 1000) / 1000;
 }
 
 /** Executes FFmpeg with argument separation and rejects failed transcodes. */
 function runFfmpeg(ffmpegPath, args) {
   /** Starts one FFmpeg process and reports a stable error on failure. */
   return new Promise((resolve, reject) => {
-    const process = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    // Limit input to local video containers and keep server credentials out of the child.
+    const input = args.indexOf('-i');
+    args.splice(input, 0, '-protocol_whitelist', 'file', '-format_whitelist',
+      'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,flv,asf,ogg');
+    const { PATH, SystemRoot } = global.process.env;
+    const workspace = path.dirname(args[args.indexOf('-i') + 1]);
+    const process = spawn(ffmpegPath, args, {
+      env: { PATH, SystemRoot, TEMP: workspace, TMP: workspace, TMPDIR: workspace }, timeout: 1800000, killSignal: 'SIGKILL',
+      windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+    });
     let stderr = '';
     process.stderr.on('data', (chunk) => {
       stderr = `${stderr}${chunk}`.slice(-4096);

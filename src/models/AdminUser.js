@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const adminUserSchema = new mongoose.Schema({
   email: { type: String, required: true, trim: true, lowercase: true },
-  passwordHash: { type: String, required: true },
+  passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ['super_admin', 'editor'], required: true },
   createdAt: { type: Date, required: true, default: Date.now },
 });

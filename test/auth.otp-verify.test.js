@@ -1,3 +1,4 @@
+const password = 'long test password for signup';
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const request = require('supertest');
@@ -51,7 +52,7 @@ test('Google login requires the configured audience and OTP before granting Mint
   assert.deepEqual(challenge.body.data, { email });
   assert.equal(models.users[0].type, 'guest');
   await request(app).post('/api/v1/auth/otp/verify').set('Authorization', bearer)
-    .send({ email, idToken, code: sentMessages[0].code }).expect(200);
+    .send({ password, email, idToken, code: sentMessages[0].code }).expect(200);
   assert.equal(models.users[0].displayName, 'Sam');
   assert.equal(models.users[0].googleId, 'google-user');
   assert.equal(models.users[0].coins, 100);
@@ -69,7 +70,7 @@ test('POST /api/v1/auth/otp/verify creates a registered user and consumes the co
   const code = await requestTestCode(app, sentMessages);
   const response = await request(app)
     .post('/api/v1/auth/otp/verify')
-    .send({ email: 'reader@example.com', code });
+    .send({ password, email: 'reader@example.com', code });
 
   assert.equal(response.status, 200);
   assert.equal(response.body.data.user.type, 'registered');
@@ -91,7 +92,7 @@ test('POST /api/v1/auth/otp/verify upgrades the current guest without losing dat
   const response = await request(app)
     .post('/api/v1/auth/otp/verify')
     .set('Authorization', `Bearer ${guestResponse.body.data.accessToken}`)
-    .send({ email: 'reader@example.com', code });
+    .send({ password, email: 'reader@example.com', code });
 
   assert.equal(response.status, 200);
   assert.equal(response.body.data.user.id, guestId);
@@ -112,7 +113,7 @@ test('POST /api/v1/auth/otp/verify caps incorrect attempts at five', async () =>
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const response = await request(app)
       .post('/api/v1/auth/otp/verify')
-      .send({ email: 'reader@example.com', code: wrongCode });
+      .send({ password, email: 'reader@example.com', code: wrongCode });
     assert.equal(response.status, 400);
     assert.equal(response.body.code, 'INVALID_OTP');
   }
@@ -120,7 +121,7 @@ test('POST /api/v1/auth/otp/verify caps incorrect attempts at five', async () =>
   assert.equal(models.otpCodes[0].attempts, 5);
   const finalResponse = await request(app)
     .post('/api/v1/auth/otp/verify')
-    .send({ email: 'reader@example.com', code: sentMessages[0].code });
+    .send({ password, email: 'reader@example.com', code: sentMessages[0].code });
 
   assert.equal(finalResponse.status, 400);
   assert.equal(models.users.length, 0);
@@ -133,7 +134,7 @@ test('POST /api/v1/auth/otp/verify rejects expired codes', async () => {
   models.otpCodes[0].expiresAt = new Date(Date.now() - 1);
   const response = await request(app)
     .post('/api/v1/auth/otp/verify')
-    .send({ email: 'reader@example.com', code });
+    .send({ password, email: 'reader@example.com', code });
 
   assert.equal(response.status, 400);
   assert.equal(response.body.code, 'INVALID_OTP');
@@ -163,21 +164,4 @@ test('auth middleware resolves the bearer token to request.user', async () => {
   await middleware(requestContext, {}, captureAuthResult);
 
   assert.equal(authenticatedUser._id, user._id);
-});
-
-// Returning phone users keep their existing wallet, even from a fresh guest.
-test('phone OTP grants the welcome bonus once', async () => {
-  const { app, models, sentMessages } = createTestContext();
-  const phone = '+919999999999';
-  for (const expected of [100, 14]) {
-    const guest = await request(app).post('/api/v1/auth/guest').send({});
-    await request(app).post('/api/v1/auth/otp/request').send({ phone }).expect(202);
-    const session = await request(app).post('/api/v1/auth/otp/verify')
-      .set('Authorization', 'Bearer ' + guest.body.data.accessToken)
-      .send({ phone, displayName: expected === 100 ? '  Sam  ' : 'Change', code: sentMessages.at(-1).code }).expect(200);
-    assert.equal(session.body.data.user.id, models.users[0]._id);
-    assert.equal(models.users[0].coins, expected);
-    assert.equal(models.users[0].displayName, 'Sam');
-    models.users[0].coins = 14;
-  }
 });

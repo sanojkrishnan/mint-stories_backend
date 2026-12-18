@@ -31,6 +31,8 @@ test('quality follows one user and drama across episodes and temporary fallback'
   const older = await Episode.create({ ...fields, episodeNumber: 3 });
   const different = await Episode.create({ ...fields, dramaId: separate.id, episodeNumber: 1, qualities });
 
+  await User.updateMany({ type: 'guest' }, { $set: { completedEpisodes: [first._id, second._id] } });
+
   // Address episodes by their saved IDs.
   function path(episode) {
     return '/api/v1/episodes/' + episode.id;

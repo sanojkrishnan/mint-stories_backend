@@ -2,6 +2,8 @@ const { createHmac, randomUUID } = require('node:crypto');
 const { environment } = require('../config/env');
 const { ApiError } = require('../middleware/errorHandler');
 const ViewEvent = require('../models/ViewEvent');
+const { resumedCompletion } = require('./coverage.service');
+const User = require('../models/User');
 const Drama = require('../models/Drama');
 
 const dayMilliseconds = 86400000;
@@ -51,26 +53,31 @@ async function startPlayback(episode, user, previousId) {
 }
 
 // Apply cumulative samples atomically without regressing totals on retries.
-async function recordView(user, { playbackId, activeSeconds, uniqueSeconds }) {
+async function recordView(user, { playbackId, activeSeconds, uniqueSeconds, ranges }) {
   const event = await findPlayback(user, playbackId);
   const now = new Date();
   if (uniqueSeconds > event.durationSeconds || activeSeconds > (now - event.startedAt) / 1000) {
     throw new ApiError('Impossible playback duration.', 400, 'INVALID_DURATION');
   }
   const updates = { activeSeconds, uniqueSeconds, lastReceivedAt: now };
-  if (activeSeconds >= Math.min(10, event.durationSeconds)) {
+  if (activeSeconds >= Math.min(10, event.durationSeconds * 0.8)) {
     updates.qualifiedAt = { $ifNull: ['$qualifiedAt', now] };
     if (uniqueSeconds >= event.durationSeconds * 0.9) {
       updates.completedAt = { $ifNull: ['$completedAt', now] };
     }
   }
-  const accepted = await ViewEvent.findOneAndUpdate({
+  const updated = await ViewEvent.findOneAndUpdate({
     _id: event._id,
     activeSeconds: { $lt: activeSeconds },
     uniqueSeconds: { $lte: uniqueSeconds },
     $expr: { $lte: [{ $subtract: [uniqueSeconds, '$uniqueSeconds'] },
-      { $subtract: [activeSeconds, '$activeSeconds'] }] },
-  }, [{ $set: updates }], { new: true }) || await ViewEvent.findById(event._id);
+      { $add: [{ $subtract: [activeSeconds, '$activeSeconds'] }, 0.000001] }] },
+  }, [{ $set: updates }], { returnDocument: 'after', updatePipeline: true });
+  const accepted = updated || await ViewEvent.findById(event._id);
+  if (accepted.completedAt || (updated && await resumedCompletion(user, updated, ranges))) {
+    await User.updateOne({ _id: user._id, completedEpisodes: { $ne: event.episodeId } },
+      { $addToSet: { completedEpisodes: event.episodeId } });
+  }
   return {
     activeSeconds: accepted.activeSeconds,
     uniqueSeconds: accepted.uniqueSeconds,

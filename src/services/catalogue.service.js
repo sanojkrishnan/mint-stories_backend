@@ -3,18 +3,17 @@ const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Drama = require('../models/Drama');
 const Episode = require('../models/Episode');
-const WatchHistory = require('../models/WatchHistory');
+const trending = require('./trending.service');
 const { ApiError } = require('../middleware/errorHandler');
 
 const DEFAULT_PAGE_SIZE = 20;
-const TRENDING_WINDOW_DAYS = 7;
 
 /** Creates read-only catalogue operations using injectable Mongoose models. */
 function createCatalogueService({
   CategoryModel = Category,
   DramaModel = Drama,
   EpisodeModel = Episode,
-  WatchHistoryModel = WatchHistory,
+  getTrendingDramas = trending.getTrendingDramas,
   readViews = getSeriesViews,
 } = {}) {
   /** Returns published home sections and active categories from catalogue records. */
@@ -49,37 +48,7 @@ function createCatalogueService({
     return { banners, trending, newReleases, byCategory };
   }
 
-  /** Ranks published dramas by unique users' recent history updates. */
-  async function getTrendingDramas(limit, offset = 0) {
-    const recentDate = new Date(Date.now() - TRENDING_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-    const dramaCollection = DramaModel.collection ? DramaModel.collection.name : 'dramas';
-    return WatchHistoryModel.aggregate([
-      { $match: { updatedAt: { $gte: recentDate } } },
-      {
-        $group: {
-          _id: '$dramaId',
-          recentWatchers: { $sum: 1 },
-          lastWatchedAt: { $max: '$updatedAt' },
-        },
-      },
-      {
-        $lookup: {
-          from: dramaCollection,
-          localField: '_id',
-          foreignField: '_id',
-          as: 'drama',
-        },
-      },
-      { $unwind: '$drama' },
-      { $match: { 'drama.status': 'published' } },
-      { $sort: { recentWatchers: -1, lastWatchedAt: -1, _id: 1 } },
-      ...(offset ? [{ $skip: offset }] : []),
-      { $limit: limit },
-      { $replaceRoot: { newRoot: '$drama' } },
-    ]);
-  }
-
-  // Read one extra ranked title to detect the end without counting all watchers.
+  // Read an extra ranked series to detect the next page.
   async function getTrendingPage({ page, limit }) {
     const items = await getTrendingDramas(limit + 1, (page - 1) * limit);
     await addViewCounts(readViews, items);

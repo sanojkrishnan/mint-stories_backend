@@ -34,17 +34,18 @@ test('admin windows and Home trending continue without repeating titles', async 
   assert.equal(start.body.data.total, 2);
   assert.notEqual(start.body.data.items[0]._id, end.body.data.items[0]._id);
   await getAdminPage('episodes', { dramaId: 'bad' }).expect(400);
-  await Episode.create([
-    { dramaId: first._id, episodeNumber: 9 },
+  const [one, , two] = await Episode.create([
+    { dramaId: first._id, episodeNumber: 9, status: 'ready' },
     { dramaId: first._id, episodeNumber: 2 },
-    { dramaId: second._id, episodeNumber: 20 },
+    { dramaId: second._id, episodeNumber: 20, status: 'ready' },
   ]);
   const latest = await getAdminPage('episodes', { dramaId: first.id, order: 'desc' }).expect(200);
   assert.equal(latest.body.data.total, 2);
   assert.equal(latest.body.data.items[0].episodeNumber, 9);
 
-  for (const drama of [first, first, second]) {
-    await WatchHistory.create({ userId: new Types.ObjectId(), dramaId: drama._id });
+  const { EpisodeLike } = require('../src/models/EpisodeSocial');
+  for (const episode of [one, one, two]) {
+    await EpisodeLike.create({ userId: new Types.ObjectId(), episodeId: episode._id });
   }
   const path = '/api/v1/home/trending?limit=1&page=';
   const top = await request(app).get(path + '1').expect(200);

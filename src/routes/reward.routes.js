@@ -4,7 +4,7 @@ const { createAdminAuthMiddleware } = require('../middleware/adminAuth.middlewar
 const { createAuthMiddleware } = require('../middleware/auth.middleware');
 const registered = require('../middleware/registered');
 const { validateUserBody, validateUserParams } = require('../validators/user.validator');
-const { handle, verify } = require('../controllers/reward.controller');
+const { handle, verify, purchase } = require('../controllers/reward.controller');
 
 const identifier = Joi.string().hex().length(24).lowercase().required();
 const coins = Joi.number().integer().min(1).max(1000000);
@@ -14,8 +14,13 @@ module.exports = function rewardRoutes(userModel, AdminUserModel) {
   const router = express.Router();
   const viewer = [createAuthMiddleware({ userModel }), registered];
   const admin = createAdminAuthMiddleware({ AdminUserModel, roles: ['super_admin'] });
+  router.post('/rewards/purchases', purchase);
   router.get('/rewards/verify', verify);
+  router.get('/rewards/series/:id/access', createAuthMiddleware({ userModel }),
+    validateUserParams(Joi.object({ id: identifier })), handle('episodeAccess'));
+  router.get('/rewards/vip', createAuthMiddleware({ userModel }), handle('vipOffers'));
   router.get('/rewards', viewer, handle('list'));
+  router.post('/rewards/checkin', viewer, handle('checkin'));
   router.post('/rewards/unlock', viewer, validateUserBody(Joi.object({ episodeId: identifier })), handle('unlock'));
   router.post('/rewards/claim', viewer, validateUserBody(Joi.object({
     taskId: identifier, proof: Joi.string().trim().max(300).required(),

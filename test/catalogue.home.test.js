@@ -24,17 +24,7 @@ function createTestApp() {
     },
     { _id: '100000000000000000000002', title: 'Draft Story', status: 'draft', categoryIds: [categories[0]._id] },
   ];
-  const now = Date.now();
-  const watchHistory = [
-    { dramaId: dramas[0]._id, updatedAt: new Date(now - 60_000) },
-    { dramaId: dramas[2]._id, updatedAt: new Date(now - 120_000) },
-    { dramaId: dramas[2]._id, updatedAt: new Date(now - 180_000) },
-    ...Array.from({ length: 5 }, () => ({
-      dramaId: dramas[1]._id,
-      updatedAt: new Date(now - 30_000),
-    })),
-  ];
-  const models = createFakeCatalogueModels({ categories, dramas, watchHistory });
+  const models = createFakeCatalogueModels({ categories, dramas, trending: [dramas[1], dramas[0]] });
   const catalogueService = createCatalogueService(models);
 
   return createApp({ catalogueService });

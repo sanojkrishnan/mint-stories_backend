@@ -7,6 +7,7 @@ const { reportView } = require('../controllers/view.controller');
 const sample = Joi.object({
   playbackId: Joi.string().uuid().required(),
   activeSeconds: Joi.number().min(0).max(86400).required(),
+  ranges: Joi.array().max(100).items(Joi.array().length(2).items(Joi.number().min(0).max(86400))),
   uniqueSeconds: Joi.number().min(0).max(Joi.ref('activeSeconds')).required(),
 }).strict().required();
 

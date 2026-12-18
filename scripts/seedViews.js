@@ -125,6 +125,7 @@ async function seedViews(clear = false) {
   await DailyStats.updateMany(
     { day: { $lt: oldest }, withoutSeedViews: { $exists: true } },
     [{ $replaceWith: { $mergeObjects: ['$withoutSeedViews', { _id: '$_id' }] } }],
+    { updatePipeline: true },
   );
   try {
     for (let offset = 0; offset < events.length; offset += 500) {

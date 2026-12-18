@@ -67,3 +67,26 @@ test('POST /analytics/view throttles bursts', async () => {
   }
   assert.equal(response.status, 429);
 });
+
+// Both surfaces must count one short playback once, including after an early dashboard read.
+test('short playback updates the live catalogue and current admin report once', async () => {
+  const { getSeriesViews } = require('../src/services/catalogueViews.service');
+  const { getAnalytics } = require('../src/services/adminAnalytics.service');
+  const { startPlayback, recordView } = require('../src/services/view.service');
+  const user = await User.create({ type: 'guest' });
+  const drama = await Drama.create({ title: 'Short', status: 'published' });
+  const episode = await Episode.create({ dramaId: drama._id, episodeNumber: 1, durationSeconds: 6 });
+  const playbackId = await startPlayback(episode, user);
+  await ViewEvent.updateOne({ playbackId }, { startedAt: new Date(Date.now() - 7000) });
+  const initial = await getAnalytics('summary', {}, drama.id, 'editor');
+  assert.equal(initial.views, 0);
+  const sample = { playbackId, activeSeconds: 5.04, uniqueSeconds: 5.04 };
+  await recordView(user, sample);
+  await recordView(user, sample);
+  assert.equal((await getSeriesViews([drama._id])).get(drama.id), 1);
+  assert.equal((await getAnalytics('summary', {}, drama.id, 'editor')).views, 1);
+  await recordView(user, { playbackId, activeSeconds: 5.8, uniqueSeconds: 5.8 });
+  const final = await getAnalytics('summary', {}, drama.id, 'editor');
+  assert.equal(final.views, 1);
+  assert.equal(final.completions, 1);
+});

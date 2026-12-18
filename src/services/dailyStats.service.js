@@ -106,4 +106,28 @@ async function refreshDailyStats(now = new Date()) {
   }
 }
 
-module.exports = { refreshDailyStats, rebuildDay, utcDay, dayMilliseconds };
+const pending = new Map();
+
+// Rebuild provisional snapshots only when new playback data has arrived.
+async function refreshDay(day) {
+  const previous = await DailyStats.findOne({ day }, 'refreshedAt').lean();
+  if (previous?.refreshedAt && !await ViewEvent.exists({
+    startedAt: { $gte: day, $lt: new Date(day.getTime() + dayMilliseconds) },
+    $or: [{ startedAt: { $gte: previous.refreshedAt } }, { lastReceivedAt: { $gte: previous.refreshedAt } }],
+  })) return;
+  await rebuildDay(day, new Date());
+}
+
+// Share one refresh across simultaneous dashboard and series queries.
+async function refreshOpenDays(from, to) {
+  const today = utcDay(new Date()).getTime();
+  for (const time of [today, today - dayMilliseconds]) {
+    if (time < from || time >= to) continue;
+    if (!pending.has(time)) {
+      pending.set(time, refreshDay(new Date(time)).finally(() => pending.delete(time)));
+    }
+    await pending.get(time);
+  }
+}
+
+module.exports = { refreshOpenDays, refreshDailyStats, rebuildDay, utcDay, dayMilliseconds };

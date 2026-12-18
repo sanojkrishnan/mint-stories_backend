@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const Favorite = require('../models/Favorite');
 const WatchHistory = require('../models/WatchHistory');
+const { googleClientId } = require('../config/google');
 const { ApiError } = require('../middleware/errorHandler');
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -117,7 +118,7 @@ function createUserService({
       type: user.type,
       email: user.email || null,
       phone: user.phone || null,
-      googleWebClientId: user.type === 'guest' ? process.env.GOOGLE_WEB_CLIENT_ID?.trim() || null : undefined,
+      googleWebClientId: user.type === 'guest' ? googleClientId() : undefined,
       hasPassword: (user.sessionVersion ?? 0) > 0,
       coins: user.coins ?? 0,
       remainingPreviews: Math.max(0, 10 - (user.previews?.length ?? 0)),

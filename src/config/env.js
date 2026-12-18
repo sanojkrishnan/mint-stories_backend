@@ -82,6 +82,9 @@ for (const origin of value.CORS_ORIGINS.split(",")) {
 module.exports = {
   environment: {
     nodeEnv: value.NODE_ENV,
+    smtp: require('./smtp').smtpSettings(value),
+    trustedProxies: value.NODE_ENV === 'production'
+      ? require('./production').productionSettings(value, corsOrigins) : [],
     port: value.PORT,
     mongoUri: value.MONGODB_URI,
     corsOrigins,

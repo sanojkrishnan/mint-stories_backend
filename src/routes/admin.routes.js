@@ -30,7 +30,7 @@ function createAdminRoutes({
     roles: ADMIN_ROLES,
   });
 
-  router.post('/login', validateAdminBody(loginBodySchema), controller.login);
+  router.post('/login', require('../middleware/security').requestLimit(10), validateAdminBody(loginBodySchema), controller.login);
   mountResourceRoutes(router, '/dramas', 'dramas', dramaBodySchema, ['title'], controller, requireAdmin);
   mountResourceRoutes(
     router,

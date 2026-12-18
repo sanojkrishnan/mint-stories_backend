@@ -9,6 +9,13 @@ async function deriveKey(password, salt) {
   return derive(password, salt, 32, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 });
 }
 
+// Use a fresh salt for registration and every password replacement.
+async function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  const digest = await deriveKey(password, salt);
+  return salt + ':' + digest.toString('hex');
+}
+
 // Spend the same work on missing accounts and incorrect passwords.
 async function matches(password, encoded) {
   const [salt, digest] = (encoded || dummy).split(':');
@@ -42,14 +49,13 @@ module.exports = function passwordService({
 
   // Replace the credential and invalidate both access and refresh tokens atomically.
   async function replace(user, password) {
-    const salt = randomBytes(16).toString('hex');
-    const digest = await deriveKey(password, salt);
+    const passwordHash = await hashPassword(password);
     const version = user.sessionVersion ?? 0;
     const updated = await UserModel.findOneAndUpdate({
       _id: user._id, type: 'registered',
       $or: [{ sessionVersion: version }, ...(version ? [] : [{ sessionVersion: { $exists: false } }])],
     }, {
-      $set: { passwordHash: salt + ':' + digest.toString('hex') }, $inc: { sessionVersion: 1 },
+      $set: { passwordHash }, $inc: { sessionVersion: 1 },
     }, { new: true });
     if (!updated) throw new ApiError('Account changed. Sign in again.', 409, 'SESSION_CHANGED');
     const destinations = [user.email, user.phone].filter(Boolean);
@@ -81,5 +87,5 @@ module.exports = function passwordService({
     return replace(user, body.newPassword);
   }
 
-  return { login, request, reset, change };
+  return { hashPassword, matches, login, request, reset, change };
 };

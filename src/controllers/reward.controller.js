@@ -1,3 +1,11 @@
+const { receivePurchase } = require('../services/purchase.service');
+
+// Acknowledge the store only after the wallet write finishes.
+exports.purchase = async function purchase(request, response) {
+  await receivePurchase(request.get('Authorization'), request.body?.event);
+  response.sendStatus(200);
+};
+
 const service = require('../services/reward.service');
 const verifyAd = require('../services/adVerification.service');
 

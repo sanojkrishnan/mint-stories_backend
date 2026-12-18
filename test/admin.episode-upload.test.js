@@ -23,9 +23,10 @@ function createTestContext() {
   async function fakeTranscoder(_input, outputDirectory) {
     await fs.writeFile(path.join(path.dirname(outputDirectory), 'thumbnail.jpg'), 'preview');
     await fs.mkdir(outputDirectory, { recursive: true });
-    await fs.writeFile(path.join(outputDirectory, 'master.m3u8'), '#EXTM3U\n');
+    await fs.writeFile(path.join(outputDirectory, 'master.m3u8'), '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=700000\n360p/index.m3u8\n');
     await fs.mkdir(path.join(outputDirectory, '360p'));
-    await fs.writeFile(path.join(outputDirectory, '360p', 'index.m3u8'), '#EXTM3U\n');
+    await fs.writeFile(path.join(outputDirectory, '360p', 'index.m3u8'), '#EXTM3U\n#EXTINF:4,\n00000.ts\n#EXT-X-ENDLIST\n');
+    await fs.writeFile(path.join(outputDirectory, '360p', '00000.ts'), 'segment');
   }
 
   const storageService = {
@@ -65,6 +66,8 @@ test('POST /api/v1/admin/episodes/:id/upload stores HLS and marks the episode re
   assert.match(response.body.data.hlsPath, /^episodes\/.+\/master\.m3u8$/);
   assert.match(response.body.data.thumbnailUrl, /^\/api\/v1\/covers\/[a-f0-9-]{36}\.jpg$/);
   assert.equal(uploads.length, 1);
+  assert.deepEqual(response.body.data.qualities, ['360p']);
+  await assert.rejects(fs.access(uploads[0].directory), { code: 'ENOENT' });
 });
 
 /** Verifies upload routes require admin auth and a multipart video file. */

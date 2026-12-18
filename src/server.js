@@ -10,10 +10,10 @@ function reportServerReady() {
 
 /** Reports database failure without preventing the health endpoint from serving. */
 function reportDatabaseFailure(error) {
-  console.error(`MongoDB connection failed: ${error && error.name ? error.name : 'Error'}`);
+  console.error(`Database initialization failed: ${error && error.name ? error.name : 'Error'}`);
 }
 
 const server = app.listen(environment.port, reportServerReady);
-connectDatabase().then(scheduleDailyStats).catch(reportDatabaseFailure);
+connectDatabase().then(require('./services/builtinRewards.service').installRewards).then(scheduleDailyStats).catch(reportDatabaseFailure);
 
 module.exports = server;

@@ -23,7 +23,13 @@ module.exports = async function verifyAd(url) {
   const query = new URLSearchParams(match[1]);
   const userId = query.get('user_id');
   const transaction = query.get('transaction_id');
-  const target = /^(episode|task):([a-f0-9]{24})$/.exec(query.get('custom_data'));
+  const custom = query.get('custom_data');
+  const target = /^(episode|task):([a-f0-9]{24})$/.exec(custom) || /^(checkin):(\d{4}-\d{2}-\d{2})$/.exec(custom);
+  if (target?.[1] === 'checkin') {
+    const timestamp = Number(query.get('timestamp'));
+    const milliseconds = timestamp >= 1e15 ? timestamp / 1000 : timestamp;
+    if (!timestamp || new Date(milliseconds).toJSON()?.slice(0, 10) !== target[2]) throw invalid;
+  }
   if (!target || !/^[a-f0-9]{24}$/.test(userId) || !transaction ||
       !query.get('ad_unit') || !process.env.ADMOB_UNIT_ID.split(',').some(unit => unit.trim().split('/').at(-1) === query.get('ad_unit'))) throw invalid;
   return { userId, transaction, kind: target[1], id: target[2] };

@@ -24,4 +24,10 @@ async function addComment(request, response) {
   response.status(201).json({ success: true, data });
 }
 
-module.exports = { getSocialState, setLike, listComments, addComment };
+// Acknowledge a native share without exposing viewer details.
+async function recordShare(request, response) {
+  if (request.get('DNT') !== '1') await social.recordShare(request.validatedParams.episodeId, request.user._id);
+  response.status(204).end();
+}
+
+module.exports = { getSocialState, setLike, listComments, addComment, recordShare };

@@ -24,12 +24,17 @@ function createAuthController(authService) {
     response.status(202).json({ success: true, data });
   }
 
+  // Confirm ownership before displaying the password form.
+  async function confirmOtp(request, response) {
+    response.json({ success: true, data: await authService.confirmOtp(request.body) });
+  }
+
   /** Verifies an email code and logs in or upgrades the current guest. */
   async function verifyOtp(request, response) {
     const data = await authService.verifyOtp(
       request.body.email || request.body.phone,
       request.body.code,
-      request.user || null, request.body.idToken, request.body.displayName,
+      request.user || null, request.body.idToken, request.body.displayName, request.body.password,
     );
     response.status(200).json({ success: true, data });
   }
@@ -48,7 +53,7 @@ function createAuthController(authService) {
     };
   }
 
-  return { password, google, createGuest, refresh, logout, requestOtp, verifyOtp };
+  return { confirmOtp, password, google, createGuest, refresh, logout, requestOtp, verifyOtp };
 }
 
 module.exports = { createAuthController };

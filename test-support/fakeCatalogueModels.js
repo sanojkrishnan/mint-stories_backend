@@ -1,5 +1,5 @@
 /** Creates in-memory catalogue models for isolated endpoint tests. */
-function createFakeCatalogueModels({ categories = [], dramas = [], episodes = [], watchHistory = [] } = {}) {
+function createFakeCatalogueModels({ categories = [], dramas = [], episodes = [], trending = [] } = {}) {
   /** Checks whether a fake document matches the supported Mongo-style filter. */
   function matches(document, filter) {
     for (const [key, expected] of Object.entries(filter)) {
@@ -171,38 +171,10 @@ function createFakeCatalogueModels({ categories = [], dramas = [], episodes = []
       return filterRows(episodes, filter).length;
     },
   };
-  const WatchHistoryModel = {
-    /** Ranks published dramas from recent user history fixtures. */
-    async aggregate(pipeline) {
-      const cutoff = pipeline[0].$match.updatedAt.$gte;
-      const limitStage = pipeline.find((stage) => stage.$limit !== undefined);
-      const rowLimit = limitStage ? limitStage.$limit : Infinity;
-      const ranked = new Map();
-
-      for (const history of watchHistory) {
-        if (!(history.updatedAt >= cutoff)) {
-          continue;
-        }
-        const drama = dramas.find((candidate) => String(candidate._id) === String(history.dramaId));
-        if (!drama || drama.status !== 'published') {
-          continue;
-        }
-        const key = String(drama._id);
-        const current = ranked.get(key) || { drama, recentWatchers: 0, lastWatchedAt: new Date(0) };
-        current.recentWatchers += 1;
-        if (history.updatedAt > current.lastWatchedAt) {
-          current.lastWatchedAt = history.updatedAt;
-        }
-        ranked.set(key, current);
-      }
-
-      return [...ranked.values()]
-        .sort((first, second) => second.recentWatchers - first.recentWatchers
-          || second.lastWatchedAt - first.lastWatchedAt)
-        .slice(0, rowLimit)
-        .map((entry) => entry.drama);
-    },
-  };
+  // Supply a pre-ranked fixture for tests that do not run MongoDB.
+  async function getTrendingDramas(limit, offset = 0) {
+    return trending.slice(offset, offset + limit);
+  }
 
   /** Filters a fake model collection using supported Mongo-style conditions. */
   function filterRows(rows, filter) {
@@ -222,7 +194,7 @@ function createFakeCatalogueModels({ categories = [], dramas = [], episodes = []
     return new Map();
   }
 
-  return { CategoryModel, DramaModel, EpisodeModel, WatchHistoryModel, readViews };
+  return { CategoryModel, DramaModel, EpisodeModel, getTrendingDramas, readViews };
 }
 
 module.exports = { createFakeCatalogueModels };

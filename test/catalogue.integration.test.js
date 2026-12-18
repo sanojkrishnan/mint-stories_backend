@@ -7,7 +7,7 @@ const { createApp } = require('../src/app');
 const Category = require('../src/models/Category');
 const Drama = require('../src/models/Drama');
 const Episode = require('../src/models/Episode');
-const WatchHistory = require('../src/models/WatchHistory');
+const { EpisodeLike } = require('../src/models/EpisodeSocial');
 const { seedDatabase } = require('../scripts/seed');
 
 const app = createApp();
@@ -15,13 +15,13 @@ let mongoServer;
 
 /** Starts an isolated temporary MongoDB server for the catalogue integration suite. */
 before(async () => {
-  mongoServer = await MongoMemoryServer.create({ binary: { version: '7.0.14' } });
+  mongoServer = await MongoMemoryServer.create({ binary: { version: '7.0.24' } });
   await mongoose.connect(mongoServer.getUri(), { dbName: 'catalogue_integration' });
   await Promise.all([
     Category.syncIndexes(),
     Drama.syncIndexes(),
     Episode.syncIndexes(),
-    WatchHistory.syncIndexes(),
+    EpisodeLike.syncIndexes(),
   ]);
 });
 
@@ -37,7 +37,7 @@ beforeEach(async () => {
     Category.deleteMany({}),
     Drama.deleteMany({}),
     Episode.deleteMany({}),
-    WatchHistory.deleteMany({}),
+    EpisodeLike.deleteMany({}),
   ]);
 });
 
@@ -206,7 +206,8 @@ async function insertCatalogueFixture() {
       status: 'hidden',
     },
   ]);
-  await Episode.create([
+  const [other, first] = await Episode.create([
+    { dramaId: secondPublished._id, episodeNumber: 1, status: 'ready' },
     { dramaId: published._id, episodeNumber: 1, status: 'ready' },
     { dramaId: published._id, episodeNumber: 2, status: 'ready' },
     { dramaId: published._id, episodeNumber: 3, status: 'processing' },
@@ -214,10 +215,10 @@ async function insertCatalogueFixture() {
     { dramaId: draft._id, episodeNumber: 1, status: 'ready' },
   ]);
   const userIds = Array.from({ length: 3 }, () => new mongoose.Types.ObjectId());
-  await WatchHistory.create([
-    { userId: userIds[0], dramaId: published._id, updatedAt: new Date() },
-    { userId: userIds[1], dramaId: published._id, updatedAt: new Date() },
-    { userId: userIds[2], dramaId: secondPublished._id, updatedAt: new Date() },
+  await EpisodeLike.create([
+    { userId: userIds[0], episodeId: first._id },
+    { userId: userIds[1], episodeId: first._id },
+    { userId: userIds[2], episodeId: other._id },
   ]);
 
   return { published, secondPublished, draft, hidden };

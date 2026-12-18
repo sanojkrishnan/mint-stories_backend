@@ -74,9 +74,10 @@ function createApp(options = {}) {
   });
 
   app.use(helmet());
+  require('./middleware/security').installSecurity(app, environment);
   app.use(cors({ origin: environment.corsOrigins }));
   app.use(morgan(':method :safe-url :status :response-time ms - :res[content-length]'));
-  app.use(express.json());
+  app.use(express.json({ limit: '100kb', inflate: false }));
   app.use('/api/v1/health', healthRoutes);
   app.use('/api/v1/auth', createAuthRoutes({ authService, userModel }));
   app.use('/api/v1', createCatalogueRoutes({ catalogueService }));
@@ -89,6 +90,7 @@ function createApp(options = {}) {
   app.use('/api/v1/analytics', createViewRoutes({ userModel }));
   app.use('/api/v1', createPlaybackRoutes({ playbackService, userModel }));
   app.use('/api/v1', require('./routes/reward.routes')(userModel, adminUserModel));
+  app.use('/api/v1', require('./routes/support.routes')(userModel, adminUserModel));
   app.use('/api/v1', require('./routes/release.routes')(userModel));
   app.use(notFoundHandler);
   app.use(globalErrorHandler);

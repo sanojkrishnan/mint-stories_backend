@@ -23,6 +23,8 @@ function createStorageService({ client, bucket = environment.r2Bucket } = {}) {
       }
       storageClient = new S3Client({
         region: 'auto',
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
         endpoint: `https://${environment.r2AccountId}.r2.cloudflarestorage.com`,
         credentials: {
           accessKeyId: environment.r2AccessKeyId,
@@ -35,7 +37,8 @@ function createStorageService({ client, bucket = environment.r2Bucket } = {}) {
 
   // Allow only generated cover and HLS paths on development machines without R2.
   function localMediaPath(key) {
-    if (environment.nodeEnv !== 'development' || client || bucket || environment.r2AccountId) return;
+    if (environment.nodeEnv !== 'development' || client || bucket || environment.r2AccountId ||
+        environment.r2AccessKeyId || environment.r2SecretAccessKey) return;
     if (/^episodes\/[a-f0-9]{24}\/[a-f0-9-]{36}\/(?:master\.m3u8|(?:144|240|360|480|540|720|1080)p\/(?:index\.m3u8|\d+\.ts))$/.test(key)) {
       return path.resolve(__dirname, '../../.local-video', key);
     }
@@ -64,9 +67,18 @@ function createStorageService({ client, bucket = environment.r2Bucket } = {}) {
   /** Uploads every HLS output file under a shared R2 key prefix. */
   async function uploadDirectory(localDirectory, prefix) {
     const filePaths = await listFiles(localDirectory);
-    for (const localPath of filePaths) {
+    // Bound concurrent R2 requests while publishing segments before playlists.
+    async function publish(localPath) {
       const relativePath = path.relative(localDirectory, localPath).split(path.sep).join('/');
       await uploadFile(localPath, `${prefix}/${relativePath}`);
+    }
+    for (const extension of ['.ts', '.m3u8']) {
+      const files = filePaths.filter(file => file.endsWith(extension));
+      for (let start = 0; start < files.length; start += 4) {
+        const results = await Promise.allSettled(files.slice(start, start + 4).map(publish));
+        const failure = results.find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
+      }
     }
   }
 

@@ -76,7 +76,7 @@ function createAuthService({
     return { loggedOut: true };
   }
 
-  /** Stores a hashed email code and sends it through the email service. */
+  /** Store a hashed code and deliver it by SMS or email. */
   async function requestOtp(destination, prefix = '') {
     const emailAddress = prefix + destination;
     const code = tokens.createOtpCode();
@@ -92,7 +92,7 @@ function createAuthService({
     });
 
     try {
-      await email.sendOtp(destination, code);
+      await email.sendOtp(destination, code, prefix === 'password:');
     } catch (_error) {
       await OtpCodeModel.deleteMany({ email: emailAddress, codeHash });
       throw new ApiError('Code delivery is currently unavailable.', 503, 'EMAIL_UNAVAILABLE');
@@ -105,11 +105,11 @@ function createAuthService({
   }
 
   /** Verifies and consumes an OTP before logging in or upgrading the current account. */
-  async function verifyOtp(emailAddress, code, authenticatedUser = null, idToken, displayName) {
+  async function verifyOtp(emailAddress, code, authenticatedUser = null, idToken, displayName, password) {
     const identity = idToken && await verifyGoogle(idToken);
     if (identity && identity.email !== emailAddress) throw new ApiError('Email mismatch.', 400, 'INVALID_GOOGLE');
     const consume = await checkCode(emailAddress, code);
-    return completeLogin(emailAddress, authenticatedUser, identity, displayName, consume);
+    return completeLogin(emailAddress, authenticatedUser, identity, displayName, consume, password);
   }
 
   // Count attempts and return a single-use operation bound to the checked record.
@@ -130,18 +130,31 @@ function createAuthService({
     }
 
     // Reject concurrent use or replacement of the same challenge.
-    return async function consume() {
-      const result = await OtpCodeModel.deleteOne({
+    return async function consume(replacement) {
+      const filter = {
+        expiresAt: { $gt: clock() },
         _id: otpRecord._id, attempts: otpRecord.attempts, codeHash: otpRecord.codeHash,
-      });
-      if (result.deletedCount !== 1) throw new ApiError('Code already used.', 400, 'INVALID_OTP');
+      };
+      const result = replacement
+        ? await OtpCodeModel.updateOne(filter, { $set: { codeHash: tokens.hashOtpCode(emailAddress, replacement), attempts: 0 } })
+        : await OtpCodeModel.deleteOne(filter);
+      if ((result.deletedCount ?? result.modifiedCount) !== 1) throw new ApiError('Code expired or already used.', 400, 'INVALID_OTP');
     };
   }
 
+  // Replace the six-digit code atomically without extending its expiry or issuing a session.
+  async function confirmOtp({ phone, email, code, purpose }) {
+    const destination = (purpose === 'reset' ? 'password:' : '') + (phone || email);
+    const consume = await checkCode(destination, code);
+    const verificationToken = require('node:crypto').randomBytes(32).toString('hex');
+    await consume(verificationToken);
+    return { verificationToken };
+  }
+
   // Preserve guest records when creating the first verified account.
-  async function completeLogin(emailAddress, authenticatedUser, identity, displayName, consume) {
-    const contact = emailAddress.startsWith('+') ? { phone: emailAddress } : { email: emailAddress };
-    const existingUser = await UserModel.findOne(contact);
+  async function completeLogin(emailAddress, authenticatedUser, identity, displayName, consume, password) {
+    const contact = /^\+\d+$/.test(emailAddress) ? { phone: emailAddress } : { email: emailAddress };
+    const existingUser = await UserModel.findOne(contact, '+passwordHash');
     if (authenticatedUser?.type === 'registered' && String(existingUser?._id) !== String(authenticatedUser._id)) {
       throw new ApiError('Account mismatch.', 409, 'ACCOUNT_MISMATCH');
     }
@@ -151,6 +164,14 @@ function createAuthService({
 
     await consume();
 
+    // Reveal a conflict only after the contact owner verifies the code.
+    if (existingUser && !identity) {
+      throw new ApiError('This email or phone number is already registered. Sign in or use Forgot password.',
+        409, 'CONTACT_ALREADY_REGISTERED');
+    }
+    if (existingUser && !await passwords.matches(password, existingUser.passwordHash)) {
+      throw new ApiError('Account already exists. Sign in with your password or use Forgot password.', 400, 'INVALID_CREDENTIALS');
+    }
     let user = existingUser;
     const name = identity?.displayName || displayName;
     if (user && ((identity && !user.googleId) || (name && !user.displayName))) {
@@ -159,7 +180,10 @@ function createAuthService({
       await user.save();
     }
     if (!user) {
-      const registration = { ...contact, ...identity, displayName: name, type: 'registered', coins: 100 };
+      const registration = {
+        ...contact, ...identity, displayName: name, type: 'registered', coins: 100, registeredAt: new Date(),
+        passwordHash: await passwords.hashPassword(password), sessionVersion: 1,
+      };
       if (authenticatedUser) {
         Object.assign(authenticatedUser, registration);
         authenticatedUser.$where = { type: 'guest' };
@@ -182,7 +206,7 @@ function createAuthService({
   const passwords = require('./password.service')({
     UserModel, RefreshTokenModel, OtpCodeModel, issueTokenPair, checkCode, requestOtp,
   });
-  return { passwords, google, createGuest, refresh, logout, requestOtp, verifyOtp };
+  return { confirmOtp, passwords, google, createGuest, refresh, logout, requestOtp, verifyOtp };
 }
 
 module.exports = { createAuthService };

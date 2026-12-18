@@ -1,5 +1,5 @@
 const fs = require('node:fs/promises');
-const os = require('node:os');
+const { mediaWorkspace } = require('../config/mediaWorkspace');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const multer = require('multer');
@@ -21,7 +21,7 @@ function createVideoUploadMiddleware() {
         callback(null, `${randomUUID()}${extension}`);
       },
     }),
-    limits: { fileSize: MAX_VIDEO_BYTES, files: 1 },
+    limits: { fileSize: MAX_VIDEO_BYTES, files: 1, fields: 0, parts: 2 },
     /** Rejects uploads whose declared MIME type is not a video type. */
     fileFilter(_request, file, callback) {
       if (!file.mimetype || !file.mimetype.startsWith('video/')) {
@@ -35,9 +35,9 @@ function createVideoUploadMiddleware() {
   /** Creates isolated temp storage, runs Multer, and normalizes upload errors. */
   async function uploadVideo(request, response, next) {
     try {
-      request.videoTempDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'mint-video-upload-'));
+      request.videoTempDirectory = await fs.mkdtemp(path.join(await mediaWorkspace(), 'mint-video-upload-'));
     } catch (_error) {
-      next(new ApiError('Video upload could not be initialized.', 500, 'UPLOAD_FAILED'));
+      next(new ApiError('Video processing workspace is unavailable.', 503, 'UPLOAD_UNAVAILABLE'));
       return;
     }
 

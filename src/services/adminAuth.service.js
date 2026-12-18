@@ -6,15 +6,16 @@ const { createAdminToken } = require('./token.service');
 
 const scrypt = promisify(scryptCallback);
 const PASSWORD_KEY_LENGTH = 64;
+const dummyHash = 'scrypt$' + randomBytes(16).toString('hex') + '$' + randomBytes(64).toString('hex');
 
 /** Creates admin login and password-hashing operations. */
 function createAdminAuthService({ AdminUserModel = AdminUser } = {}) {
   /** Authenticates an admin with email and password and issues an admin token. */
   async function login(email, password) {
-    const admin = await AdminUserModel.findOne({ email: email.toLowerCase() });
-    const validPassword = admin && await verifyPassword(password, admin.passwordHash);
+    const admin = await AdminUserModel.findOne({ email: email.toLowerCase() }, '+passwordHash');
+    const validPassword = await verifyPassword(password, admin?.passwordHash || dummyHash);
 
-    if (!validPassword) {
+    if (!admin || !validPassword) {
       throw new ApiError('Email or password is incorrect.', 401, 'INVALID_CREDENTIALS');
     }
 

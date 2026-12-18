@@ -19,5 +19,6 @@ const viewEventSchema = new mongoose.Schema({
 });
 
 viewEventSchema.index({ startedAt: 1, episodeId: 1 });
+viewEventSchema.index({ qualifiedAt: 1, dramaId: 1 }, { sparse: true });
 
 module.exports = mongoose.model('ViewEvent', viewEventSchema);

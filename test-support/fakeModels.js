@@ -151,6 +151,7 @@ function createFakeModels() {
         const code = otpCodes[codeIndex];
         if (
           code._id === query._id
+          && code.expiresAt > query.expiresAt.$gt
           && code.attempts === query.attempts
           && code.codeHash === query.codeHash
         ) {

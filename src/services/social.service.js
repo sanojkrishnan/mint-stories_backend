@@ -1,7 +1,7 @@
 ﻿const Episode = require('../models/Episode');
 const Drama = require('../models/Drama');
 const Favorite = require('../models/Favorite');
-const { EpisodeLike, EpisodeComment } = require('../models/EpisodeSocial');
+const { EpisodeLike, EpisodeComment, EpisodeShare } = require('../models/EpisodeSocial');
 const { ApiError } = require('../middleware/errorHandler');
 
 // Check availability before reading or writing social data.
@@ -57,4 +57,13 @@ async function addComment(episodeId, user, text) {
   return publicComment({ ...comment.toObject(), userId: user });
 }
 
-module.exports = { getSocialState, setLike, listComments, addComment };
+// Keep one share per viewer, episode and UTC day without recording recipients.
+async function recordShare(episodeId, userId) {
+  await getPublishedDrama(episodeId);
+  const day = new Date();
+  day.setUTCHours(0, 0, 0, 0);
+  await EpisodeShare.updateOne({ episodeId, userId, day },
+    { $setOnInsert: { createdAt: new Date() } }, { upsert: true });
+}
+
+module.exports = { getSocialState, setLike, listComments, addComment, recordShare };
