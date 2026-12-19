@@ -42,7 +42,14 @@ function createUserController(userService) {
     response.status(200).json({ success: true, data });
   }
 
+  // Acknowledge only after related account records have been removed.
+  async function deleteAccount(request, response) {
+    await require('../services/accountDeletion.service').deleteAccount(request.user, request.validatedBody);
+    response.status(204).end();
+  }
+
   return {
+    deleteAccount,
     getProfile,
     updateProfile,
     listFavorites,

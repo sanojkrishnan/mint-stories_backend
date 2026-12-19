@@ -14,7 +14,8 @@ async function getSeriesViews(ids) {
     ]),
     ViewEvent.aggregate([
       { $match: { dramaId: { $in: ids }, startedAt: { $gte: cutoff }, qualifiedAt: { $ne: null } } },
-      { $group: { _id: '$dramaId', views: { $sum: 1 } } },
+      { $group: { _id: { drama: '$dramaId', episode: '$episodeId', viewer: '$viewerKey' } } },
+      { $group: { _id: '$_id.drama', views: { $sum: 1 } } },
     ]),
   ]);
   const totals = new Map();

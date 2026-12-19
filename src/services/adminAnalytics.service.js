@@ -118,9 +118,12 @@ async function seriesSummary(dramaId, days, coverage, role) {
       refreshedAt: day.refreshedAt, provisional: !day.finalizedAt });
   }
   const totals = summarize(rows);
-  // V1 supports free playback only. Revenue requires independent reconciliation.
+  // Historical snapshots without membership data cannot establish the viewer split.
+  const vip = rows.reduce((sum, row) => sum + (row.vipViewers ?? 0), 0);
+  const unknown = rows.reduce((sum, row) => sum + (row.unknownViewers ?? row.viewers), 0);
   return { ...coverage, ...totals, title: drama.title, daily, favorites, likes, comments,
-    freeViewerDays: days.length ? totals.viewerDays : null, paidViewerDays: days.length ? 0 : null,
+    freeViewerDays: days.length ? totals.viewerDays - vip - unknown : null,
+    paidViewerDays: days.length ? vip : null, unknownViewerDays: days.length ? unknown : null,
     revenue: role === 'super_admin' ? await getSeriesRevenue(dramaId, coverage) : null };
 }
 

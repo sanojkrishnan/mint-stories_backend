@@ -169,7 +169,9 @@ function createFakeModels() {
     },
   };
 
-  return { UserModel, RefreshTokenModel, OtpCodeModel, users, refreshTokens, otpCodes };
+  // In-memory auth fixtures start with no deleted identities.
+  const OfferHistoryModel = { async exists() { return null; } };
+  return { UserModel, RefreshTokenModel, OtpCodeModel, OfferHistoryModel, users, refreshTokens, otpCodes };
 }
 
 module.exports = { createFakeModels };

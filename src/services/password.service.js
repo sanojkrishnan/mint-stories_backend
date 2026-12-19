@@ -30,7 +30,7 @@ module.exports = function passwordService({
   // Only select the hidden credential for authentication.
   function findAccount({ email, phone }) {
     const contact = phone ? { phone } : { email };
-    return UserModel.findOne({ ...contact, type: 'registered' }).select('+passwordHash');
+    return UserModel.findOne({ ...contact, type: 'registered', deletionPending: { $ne: true } }).select('+passwordHash');
   }
 
   // A password never creates an account or grants a signup bonus.
@@ -89,3 +89,4 @@ module.exports = function passwordService({
 
   return { hashPassword, matches, login, request, reset, change };
 };
+module.exports.matches = matches;

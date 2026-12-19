@@ -15,12 +15,12 @@ function createTestApp() {
     {
       _id: '100000000000000000000001', title: 'A New Story', status: 'published',
       coverUrl: '/covers/new-story.jpg', categoryIds: [categories[0]._id],
-      publishedAt: new Date('2026-01-02T00:00:00Z'),
+      publishedAt: new Date(Date.now() - 86400000),
     },
     {
       _id: '100000000000000000000003', title: 'Loved Story', status: 'published',
       coverUrl: '/covers/loved-story.jpg', categoryIds: [categories[0]._id],
-      publishedAt: new Date('2026-01-01T00:00:00Z'),
+      publishedAt: new Date(Date.now() - 10 * 86400000),
     },
     { _id: '100000000000000000000002', title: 'Draft Story', status: 'draft', categoryIds: [categories[0]._id] },
   ];
@@ -36,11 +36,11 @@ test('GET /api/v1/home returns public homepage sections', async () => {
 
   assert.equal(response.status, 200);
   assert.equal(response.body.success, true);
-  assert.equal(response.body.data.banners.length, 2);
+  assert.equal(response.body.data.banners.length, 1);
   assert.equal(response.body.data.banners[0].title, 'A New Story');
   assert.equal(response.body.data.trending.length, 2);
   assert.equal(response.body.data.trending[0].title, 'Loved Story');
-  assert.equal(response.body.data.newReleases.length, 2);
+  assert.equal(response.body.data.newReleases.length, 1);
   assert.equal(response.body.data.newReleases[0].status, 'published');
   assert.equal(response.body.data.byCategory.length, 1);
   assert.equal(response.body.data.byCategory[0].dramas.length, 2);

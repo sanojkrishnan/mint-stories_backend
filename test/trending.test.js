@@ -17,7 +17,7 @@ async function series(title, views) {
   const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 1, status: 'ready' });
   for (let index = 0; index < views; index++) {
     await ViewEvent.create({ dramaId: drama.id, episodeId: episode.id, playbackId: title + index,
-      viewerKey: 'viewer', viewerType: 'guest', durationSeconds: 60, startedAt: new Date(),
+      viewerKey: 'viewer' + index, viewerType: 'guest', durationSeconds: 60, startedAt: new Date(),
       qualifiedAt: new Date(), expiresAt: new Date(Date.now() + 86400000) });
   }
   return episode;

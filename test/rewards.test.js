@@ -38,7 +38,7 @@ test('guest previews and social permissions', async () => {
 });
 
 // Exercise the real wallet and task endpoints with separate viewer and admin tokens.
-test('debits, approval and ad credits are idempotent', async () => {
+test('debits, link rewards and ad credits are idempotent', async () => {
   const user = await User.create({ type: 'registered', coins: 100, email: 'rewards@example.com' });
   const auth = 'Bearer ' + createAccessToken(user);
   const admin = await Admin.create({ email: 'owner@example.com', passwordHash: 'example', role: 'super_admin' });
@@ -57,13 +57,10 @@ test('debits, approval and ad credits are idempotent', async () => {
     .send({ episodeId: episode.id }).expect(200)));
   await request(app).get(path).set('Authorization', auth).set('DNT', '1').expect(200);
   const task = await request(app).post(dashboard + '/tasks').set('Authorization', owner)
-    .send({ title: 'Follow us', kind: 'manual', coins: 17 }).expect(200);
-  const claim = await request(app).post(wallet + '/claim').set('Authorization', auth)
-    .send({ taskId: task.body.data._id, proof: 'social handle' }).expect(200);
-  for (let index = 0; index < 2; index++) {
-    await request(app).post(dashboard + '/review').set('Authorization', owner)
-      .send({ claimId: claim.body.data._id, approve: true }).expect(200);
-  }
+    .send({ title: 'Follow us', kind: 'manual', url: 'https://example.org/channel', coins: 17 }).expect(200);
+  const launches = await Promise.all([1, 2].map(() => request(app).post(wallet + '/claim').set('Authorization', auth)
+    .send({ taskId: task.body.data._id, opened: true })));
+  assert.deepEqual(launches.map(item => item.status).sort(), [200, 409]);
   const ad = await rewards.create(admin, { title: 'Watch ad', kind: 'ad', coins: 8 });
   await request(app).get(wallet + '/verify?signature=fake').expect(403);
   const event = { userId: user.id, kind: 'task', id: ad.id, transaction: 'abc' };

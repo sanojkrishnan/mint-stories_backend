@@ -60,11 +60,12 @@ test('admin reports require admin authentication and calendar dates', async () =
 });
 
 // Check series isolation and distinguish missing days from zero activity.
-test('series summary reports free viewer-days and unavailable revenue', async () => {
+test('series summary reports unclassified historic viewer-days and unavailable revenue', async () => {
   const summary = await report(dramaPath + 'summary');
   assert.equal(summary.views, 8);
   assert.equal(summary.daily[0].uniqueViewers, 2);
-  assert.equal(summary.freeViewerDays, 4);
+  assert.equal(summary.freeViewerDays, 0);
+  assert.equal(summary.unknownViewerDays, 4);
   assert.equal(summary.paidViewerDays, 0);
   assert.equal(summary.revenue, null);
   const other = await Drama.create({ title: 'Other' });

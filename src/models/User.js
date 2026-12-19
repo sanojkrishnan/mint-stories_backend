@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 
+const socialProgress = new mongoose.Schema({ day: String, count: Number, next: Date }, { _id: false });
+
 const userSchema = new mongoose.Schema(
   {
     type: { type: String, enum: ['guest', 'registered'], required: true, default: 'guest' },
@@ -10,8 +12,13 @@ const userSchema = new mongoose.Schema(
     googleId: { type: String, unique: true, sparse: true },
     coins: { type: Number, default: 0, min: 0 },
     completedEpisodes: [mongoose.Schema.Types.ObjectId],
+    vipStartedAt: Date,
     vipUntil: Date,
     registeredAt: Date,
+    returningViewer: Boolean,
+    installationHash: String,
+    deletionPending: Boolean,
+    deletionInstallationHash: String,
     weeklyOfferUsedAt: Date,
     purchaseIds: { type: [String], default: undefined },
     previews: [mongoose.Schema.Types.ObjectId],
@@ -19,6 +26,8 @@ const userSchema = new mongoose.Schema(
     checkinDate: String,
     checkinDay: Number,
     rewardedVideos: [String],
+    invitationDay: String,
+    social: { video: socialProgress, follow: socialProgress },
     completedTasks: [mongoose.Schema.Types.ObjectId],
     adReceipts: [{ transaction: String, episodeId: mongoose.Schema.Types.ObjectId }],
     displayName: { type: String },
@@ -27,6 +36,7 @@ const userSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+userSchema.index({ installationHash: 1 }, { sparse: true });
 userSchema.index({ purchaseIds: 1 }, { unique: true, sparse: true });
 userSchema.index({ email: 1 }, { unique: true, sparse: true });
 

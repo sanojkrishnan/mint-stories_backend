@@ -1,6 +1,8 @@
 const { createHmac, randomUUID } = require('node:crypto');
 const { environment } = require('../config/env');
 const { ApiError } = require('../middleware/errorHandler');
+const { isVip } = require('./purchase.service');
+const EpisodeView = require('../models/EpisodeView');
 const ViewEvent = require('../models/ViewEvent');
 const { resumedCompletion } = require('./coverage.service');
 const User = require('../models/User');
@@ -45,6 +47,7 @@ async function startPlayback(episode, user, previousId) {
     categoryIds: drama.categoryIds,
     viewerKey: viewerKey(user, startedAt),
     viewerType: user.type,
+    vipAtStart: Boolean(isVip(user)),
     durationSeconds: episode.durationSeconds,
     startedAt,
     expiresAt: new Date(startedAt.getTime() + 30 * dayMilliseconds),
@@ -52,28 +55,47 @@ async function startPlayback(episode, user, previousId) {
   return event.playbackId;
 }
 
+// Elect a single playback even when two devices cross the threshold together.
+async function qualify(user, event) {
+  if (!event.measuredAt || event.qualifiedAt || event.replay) return event;
+  const _id = user._id + '/' + event.episodeId;
+  const first = await EpisodeView.findOneAndUpdate({ _id },
+    { $setOnInsert: { userId: user._id, playbackId: event.playbackId } },
+    { upsert: true, returnDocument: 'after' });
+  const fields = first.playbackId === event.playbackId ? { qualifiedAt: event.measuredAt } : { replay: true };
+  return ViewEvent.findByIdAndUpdate(event._id, { $set: { ...fields, lastReceivedAt: new Date() } }, { returnDocument: 'after' });
+}
+
 // Apply cumulative samples atomically without regressing totals on retries.
-async function recordView(user, { playbackId, activeSeconds, uniqueSeconds, ranges }) {
+async function recordView(user, { playbackId, activeSeconds, mediaSeconds = activeSeconds, uniqueSeconds, ranges }) {
   const event = await findPlayback(user, playbackId);
   const now = new Date();
-  if (uniqueSeconds > event.durationSeconds || activeSeconds > (now - event.startedAt) / 1000) {
+  if (uniqueSeconds > mediaSeconds || mediaSeconds > 2 * activeSeconds + 0.000001 ||
+      mediaSeconds < 0.5 * activeSeconds - 0.000001 ||
+      uniqueSeconds > event.durationSeconds || activeSeconds > (now - event.startedAt) / 1000) {
     throw new ApiError('Impossible playback duration.', 400, 'INVALID_DURATION');
   }
-  const updates = { activeSeconds, uniqueSeconds, lastReceivedAt: now };
-  if (activeSeconds >= Math.min(10, event.durationSeconds * 0.8)) {
-    updates.qualifiedAt = { $ifNull: ['$qualifiedAt', now] };
+  const updates = { activeSeconds, mediaSeconds, uniqueSeconds, lastReceivedAt: now };
+  if (activeSeconds >= 10 || mediaSeconds >= event.durationSeconds * 0.8) {
+    updates.measuredAt = { $ifNull: ['$measuredAt', now] };
     if (uniqueSeconds >= event.durationSeconds * 0.9) {
       updates.completedAt = { $ifNull: ['$completedAt', now] };
     }
   }
+  // Check each newly reported interval as well as the cumulative speed range.
+  const mediaDelta = { $subtract: [mediaSeconds, { $ifNull: ['$mediaSeconds', '$activeSeconds'] }] };
+  const activeDelta = { $subtract: [activeSeconds, '$activeSeconds'] };
   const updated = await ViewEvent.findOneAndUpdate({
     _id: event._id,
     activeSeconds: { $lt: activeSeconds },
     uniqueSeconds: { $lte: uniqueSeconds },
-    $expr: { $lte: [{ $subtract: [uniqueSeconds, '$uniqueSeconds'] },
-      { $add: [{ $subtract: [activeSeconds, '$activeSeconds'] }, 0.000001] }] },
+    $expr: { $and: [
+      { $lte: [{ $subtract: [uniqueSeconds, '$uniqueSeconds'] }, { $add: [mediaDelta, 0.000001] }] },
+      { $lte: [mediaDelta, { $add: [{ $multiply: [activeDelta, 2] }, 0.000001] }] },
+      { $gte: [mediaDelta, { $subtract: [{ $multiply: [activeDelta, 0.5] }, 0.000001] }] },
+    ] },
   }, [{ $set: updates }], { returnDocument: 'after', updatePipeline: true });
-  const accepted = updated || await ViewEvent.findById(event._id);
+  const accepted = await qualify(user, updated || await ViewEvent.findById(event._id));
   if (accepted.completedAt || (updated && await resumedCompletion(user, updated, ranges))) {
     await User.updateOne({ _id: user._id, completedEpisodes: { $ne: event.episodeId } },
       { $addToSet: { completedEpisodes: event.episodeId } });

@@ -1,10 +1,11 @@
 const User = require('../models/User');
 const Drama = require('../models/Drama');
 const Episode = require('../models/Episode');
-const { Task, Claim, Invitation } = require('../models/RewardTask');
+const { Task, Invitation } = require('../models/RewardTask');
 const { ApiError } = require('../middleware/errorHandler');
 const builtin = require('./builtinRewards.service');
-const { products, productsFor, isVip } = require('./purchase.service');
+const social = require('./socialRewards.service');
+const { isVip } = require('./purchase.service');
 
 // Direct check-in is reserved for ad-free members.
 exports.checkin = async function checkin(user) {
@@ -33,10 +34,10 @@ exports.authorizePlayback = async function authorizePlayback(user, episode) {
   const included = await checkEpisode(user, episode._id, episode);
   if (user.type === 'guest') {
     const result = await User.updateOne({
-      _id: user._id, type: 'guest',
+      _id: user._id, type: 'guest', returningViewer: { $ne: true },
       $or: [{ previews: episode._id }, { 'previews.9': { $exists: false } }],
     }, { $addToSet: { previews: episode._id } });
-    if (!result.matchedCount) throw new ApiError('Sign in after ten previews.', 403, 'GUEST_LIMIT');
+    if (!result.matchedCount) throw new ApiError('Sign in to continue watching.', 403, 'GUEST_LIMIT');
   } else if (!included) {
     throw new ApiError('Unlock this episode.', 403, 'UNLOCK_REQUIRED');
   }
@@ -72,51 +73,52 @@ exports.episodeAccess = async function episodeAccess(user, body, { id: dramaId }
 // Let guests preview only the available passes before signing in.
 exports.vipOffers = async function vipOffers(user) {
   if (user.type === 'registered') return exports.list(user);
-  return { products: products.filter(product => product.days) };
+  return { products: social.catalogue(await social.settings(), user).filter(product => product.days) };
 };
 
 // Return only this viewer's progress and available tasks.
 exports.list = async function list(user) {
   const tasks = await Task.find({ active: true, _id: { $nin: user.completedTasks } }).lean();
-  const pending = await Claim.distinct('taskId', { userId: user._id, status: 'pending' });
-  const invite = await Invitation.findOne({ userId: user._id, day: builtin.today() });
-  if (invite?.status === 'pending') pending.push(invite.taskId);
-  const visible = tasks.filter(task => (!isVip(user) || task.kind !== 'ad') &&
-    (task.builtin !== 'invite' || invite?.status !== 'approved'));
-  return { products: productsFor(user), vipUntil: isVip(user) ? user.vipUntil : null, purchaseCount: user.purchaseIds?.length || 0,
-    userId: user.id, coins: user.coins, price, ads, ...builtin.walletTasks(user, visible), pending,
+  const date = builtin.today();
+  const invited = user.invitationDay === date || await Invitation.exists({ userId: user._id, day: date, status: 'approved' });
+  const visible = tasks.filter(task => (!isVip(user) || task.kind !== 'ad') && (task.builtin !== 'invite' || !invited));
+  const config = await social.settings();
+  const { socialTasks, ...schedule } = await social.socialWallet(user, config);
+  const wallet = builtin.walletTasks(user, visible);
+  const available = wallet.tasks.filter(task => task.kind === 'ad' ||
+    ['invite', 'share'].includes(task.builtin) || social.validLink(task.url));
+  return { products: social.catalogue(config, user), vipStartedAt: isVip(user) ? user.vipStartedAt ?? null : null,
+    vipUntil: isVip(user) ? user.vipUntil : null,
+    purchaseCount: user.purchaseIds?.length || 0, userId: user.id, coins: user.coins, price, ads,
+    checkin: wallet.checkin, tasks: [...socialTasks, ...available], ...schedule,
     unlocks: user.unlocks, watched: user.adReceipts.map(receipt => receipt.episodeId) };
 };
 
-// Preserve the advertised payout while proof awaits review.
-exports.submit = async function submit(user, { taskId, proof }) {
-  const task = await Task.findOne({ _id: taskId, active: true, kind: 'manual' });
-  if (!task || user.completedTasks.includes(taskId)) throw new ApiError('Task unavailable.', 409);
-  const daily = task.builtin === 'invite';
-  const model = daily ? Invitation : Claim;
-  const scope = daily ? { day: builtin.today() } : {};
-  return model.findOneAndUpdate({ userId: user._id, taskId, ...scope, status: 'rejected' },
-    { $set: { proof, coins: task.coins, status: 'pending' } }, { upsert: true, new: true });
+// Accept a reported link launch or share without collecting proof.
+exports.submit = async function submit(user, { taskId, queue }) {
+  if (queue) return social.completeLink(user, taskId, queue);
+  const task = await Task.findOne({ _id: taskId, active: true, kind: 'manual' }).lean();
+  const unavailable = new ApiError('Task unavailable.', 409);
+  if (!task) throw unavailable;
+  const date = builtin.today();
+  if (task.builtin === 'invite') {
+    if (await Invitation.exists({ userId: user._id, day: date, status: 'approved' })) throw unavailable;
+    const result = await User.updateOne({ _id: user._id, type: 'registered', invitationDay: { $ne: date } },
+      { $set: { invitationDay: date }, $inc: { coins: task.coins } });
+    if (!result.modifiedCount) throw unavailable;
+  } else {
+    const [offer] = builtin.walletTasks(user, [task]).tasks;
+    if (task.builtin !== 'share' && !social.validLink(offer.url)) throw unavailable;
+    if (!(await credit(user._id, taskId, task.coins)).modifiedCount) throw unavailable;
+  }
+  return { coins: task.coins };
 };
 
-// Apply a task once even if a callback or approval is retried.
+// Apply a task once even if a callback or launch is retried.
 async function credit(userId, taskId, coins) {
-  await User.updateOne({ _id: userId, type: 'registered', completedTasks: { $ne: taskId } },
+  return User.updateOne({ _id: userId, type: 'registered', completedTasks: { $ne: taskId } },
     { $addToSet: { completedTasks: taskId }, $inc: { coins } });
 }
-
-// Retry interrupted credits without reversing another reviewer's decision.
-exports.review = async function review(admin, { claimId, approve }) {
-  const status = approve ? 'approved' : 'rejected';
-  const filter = { _id: claimId, status: { $in: ['pending', status] } };
-  const update = { $set: { status } };
-  const options = { returnDocument: 'after' };
-  const claim = await Claim.findOneAndUpdate(filter, update, options)
-    || await Invitation.findOneAndUpdate(filter, update, options);
-  if (!claim) throw new ApiError('Review unavailable.', 409);
-  if (approve) await credit(claim.userId, claim.day ? claim._id : claim.taskId, claim.coins);
-  return claim;
-};
 
 // Accept only signed provider completions, never a mobile completion flag.
 exports.rewardAd = async function rewardAd({ userId, kind, id, transaction }) {
@@ -144,16 +146,18 @@ exports.rewardAd = async function rewardAd({ userId, kind, id, transaction }) {
   }
 };
 
-// Load the oldest pending submissions first.
+exports.saveQueue = social.saveQueue;
+exports.removeLink = social.removeLink;
+exports.savePrices = social.savePrices;
+
+// Return the editable catalogue to super admins.
 exports.dashboard = async function dashboard() {
-  const queues = await Promise.all([Claim, Invitation].map(model =>
-    model.find({ status: 'pending' }).sort('createdAt').limit(50).populate('taskId', 'title')));
-  const claims = queues.flat().sort((left, right) => left.createdAt - right.createdAt).slice(0, 50);
-  return { tasks: await Task.find().sort({ _id: 1 }), claims };
+  return { tasks: await Task.find().sort({ _id: 1 }), ...await social.dashboard() };
 };
 
 // Publish a new offer to registered viewers.
 exports.create = async function create(admin, body) {
+  if (body.kind === 'manual' && !social.validLink(body.url)) throw new ApiError('Enter a non-TikTok HTTPS link.', 400);
   return Task.create(body);
 };
 

@@ -1,8 +1,8 @@
 /** Creates controller handlers for the supplied auth service. */
 function createAuthController(authService) {
   /** Creates a guest account and returns its token pair. */
-  async function createGuest(_request, response) {
-    const data = await authService.createGuest();
+  async function createGuest(request, response) {
+    const data = await authService.createGuest(request.body.installationId);
     response.status(201).json({ success: true, data });
   }
 

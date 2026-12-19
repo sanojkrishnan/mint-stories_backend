@@ -1,5 +1,7 @@
 /** Creates in-memory catalogue models for isolated endpoint tests. */
 function createFakeCatalogueModels({ categories = [], dramas = [], episodes = [], trending = [] } = {}) {
+  for (const drama of dramas) drama.latestReleaseAt ??= drama.publishedAt;
+
   /** Checks whether a fake document matches the supported Mongo-style filter. */
   function matches(document, filter) {
     for (const [key, expected] of Object.entries(filter)) {
@@ -27,6 +29,7 @@ function createFakeCatalogueModels({ categories = [], dramas = [], episodes = []
         && Object.keys(expected).some((operator) => operator.startsWith('$'));
 
       if (operatorObject) {
+        if (key === 'latestReleaseAt' && (!(actual > expected.$gt) || !(actual <= expected.$lte))) return false;
         if ('$exists' in expected && (actual !== undefined) !== expected.$exists) {
           return false;
         }

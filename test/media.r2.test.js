@@ -48,7 +48,20 @@ test('play all seven portrait renditions after the workspace has been removed', 
   await assert.rejects(fs.access(workspace), { code: 'ENOENT' });
   assert.deepEqual([...saved.qualities], qualities);
   assert.equal(objects.get('covers/' + path.basename(saved.thumbnailUrl)).ContentType, 'image/jpeg');
+  const thumbnail = await require('sharp')(objects.get('covers/' + path.basename(saved.thumbnailUrl)).Body).metadata();
+  assert.equal(thumbnail.width * 16, thumbnail.height * 9);
   assert.equal(objects.size, 16);
+  // Check the decoded last frame, not just the presence of a filter in the command.
+  for (const quality of qualities) {
+    const key = path.posix.dirname(saved.hlsPath) + '/' + quality + '/00000.ts';
+    const pixels = execFileSync(require('ffmpeg-static'), ['-loglevel', 'error', '-f', 'mpegts', '-i', 'pipe:0',
+      '-vf', 'select=eq(n\\,4),scale=180:320,format=gray', '-frames:v', '1', '-f', 'rawvideo', 'pipe:1'],
+    { input: objects.get(key).Body });
+    assert.equal(pixels.length, 180 * 320);
+    const bright = pixels.filter((level, index) => level > 65 && index % 180 < 84 && Math.abs(index / 180 - 160) < 10);
+    assert.ok(bright.length > 25, quality + ' should show the watermark at center left');
+    assert.ok(pixels.subarray(0, 180 * 100).every(level => level < 65));
+  }
   const viewer = 'Bearer ' + createAccessToken(await User.create({ type: 'guest' }));
   const endpoint = '/api/v1/episodes/' + episode.id;
 

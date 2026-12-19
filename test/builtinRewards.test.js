@@ -12,6 +12,9 @@ require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
 // Verify production installation, restricted edits and idempotent rewards.
 test('permanent offers preserve amounts and enforce payment rules', async () => {
+  for (const network of ['YOUTUBE', 'TELEGRAM', 'FACEBOOK', 'INSTAGRAM']) {
+    process.env['REWARD_' + network + '_URL'] = 'https://example.org/' + network;
+  }
   await installRewards();
   const client = request(createApp());
   const viewer = await User.create({ type: 'registered', email: 'viewer@example.com' });
@@ -44,12 +47,8 @@ test('permanent offers preserve amounts and enforce payment rules', async () => 
   await rewards.rewardAd({ ...event, transaction: '1' });
   assert.equal((await User.findById(viewer.id)).coins, 612);
   const invite = await Task.findOne({ builtin: 'invite' });
-  const body = { taskId: invite.id, proof: 'invitation proof' };
-  const claim = await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(200);
-  for (let index = 0; index < 2; index++) {
-    await client.post(dashboard + '/review').set('Authorization', owner)
-      .send({ claimId: claim.body.data._id, approve: true }).expect(200);
-  }
+  const body = { taskId: invite.id, opened: true };
+  await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(200);
   await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(409);
   assert.equal((await User.findById(viewer.id)).coins, 1112);
 });

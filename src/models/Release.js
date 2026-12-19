@@ -6,6 +6,7 @@ const release = new mongoose.Schema({
   episodeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Episode' },
 }, { timestamps: true });
 release.index({ createdAt: -1 });
+release.index({ dramaId: 1, createdAt: -1 });
 
 const device = new mongoose.Schema({
   token: { type: String, unique: true, required: true },

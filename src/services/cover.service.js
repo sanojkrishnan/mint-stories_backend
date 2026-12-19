@@ -10,11 +10,15 @@ async function prepareCover({ buffer, mimetype }) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimetype)) throw invalid;
   try {
     const image = sharp(buffer, { limitInputPixels: 25000000, failOn: 'warning' });
-    const { format } = await image.metadata();
+    const { format, autoOrient } = await image.metadata();
+    if (autoOrient.width * 16 !== autoOrient.height * 9) {
+      throw new ApiError('Choose a 9:16 portrait image, such as 1080 x 1920.', 400, 'INVALID_COVER_RATIO');
+    }
     if (mimetype !== 'image/' + format) throw invalid;
-    return await image.rotate().resize(1600, 2400, { fit: 'inside', withoutEnlargement: true })
+    return await image.rotate().resize(1350, 2400, { fit: 'inside', withoutEnlargement: true })
       .flatten({ background: '#ffffff' }).jpeg({ quality: 88 }).toBuffer();
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw invalid;
   }
 }

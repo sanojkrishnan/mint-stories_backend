@@ -17,7 +17,7 @@ const welcome = { ...weekly, id: 'mint_vip_weekly_welcome', price: 399 };
 // Keep the regular price available for display and automatic expiry.
 function productsFor(user, now = Date.now()) {
   const start = (user.registeredAt ?? user.createdAt)?.getTime();
-  if (user.type !== 'registered' || user.weeklyOfferUsedAt || !(start <= now && now < start + week)) {
+  if (user.type !== 'registered' || user.returningViewer || user.weeklyOfferUsedAt || !(start <= now && now < start + week)) {
     return products;
   }
   return products.map(product => product === weekly
@@ -52,14 +52,19 @@ async function receivePurchase(header, event) {
   const transaction = event.store + ':' + event.transaction_id;
   const fields = { purchaseIds: { $concatArrays: [{ $ifNull: ['$purchaseIds', []] }, [transaction]] } };
   if (product.coins) fields.coins = { $add: [{ $ifNull: ['$coins', 0] }, product.coins] };
-  else fields.vipUntil = { $add: [{ $max: ['$vipUntil', new Date(event.purchased_at_ms)] }, product.days * 86400000] };
-  const filter = { _id: event.app_user_id, type: 'registered', purchaseIds: { $ne: transaction } };
+  else {
+    const purchased = new Date(event.purchased_at_ms);
+    fields.vipStartedAt = { $cond: [{ $gt: ['$vipUntil', purchased] }, '$vipStartedAt', purchased] };
+    fields.vipUntil = { $add: [{ $max: ['$vipUntil', purchased] }, product.days * 86400000] };
+  }
+  const filter = { _id: event.app_user_id, type: 'registered', deletionPending: { $ne: true }, purchaseIds: { $ne: transaction } };
   if (product === welcome) {
     // Use the store purchase instant even if delivery occurs after the deadline.
     const purchased = new Date(event.purchased_at_ms);
     const window = { $gt: new Date(event.purchased_at_ms - week), $lte: purchased };
     filter.$or = [{ registeredAt: window }, { registeredAt: null, createdAt: window }];
     filter.weeklyOfferUsedAt = null;
+    filter.returningViewer = { $ne: true };
     fields.weeklyOfferUsedAt = purchased;
   }
   const result = await User.updateOne(filter, [{ $set: fields }], { updatePipeline: true });
@@ -68,4 +73,4 @@ async function receivePurchase(header, event) {
   }
 }
 
-module.exports = { isVip, products, productsFor, receivePurchase };
+module.exports = { isVip, products, welcome, productsFor, receivePurchase };

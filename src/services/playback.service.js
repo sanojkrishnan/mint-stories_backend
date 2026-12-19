@@ -65,7 +65,9 @@ function createPlaybackService({
     const playbackId = request.user && request.get('DNT') !== '1'
       ? await startPlayback(episode, request.user, request.get('X-Playback-Id'))
       : undefined;
-    return { url, playbackId, allowBanner: request.user.type === 'registered' && !isVip(request.user), quality, preferred, qualities: available, expiresAt: new Date(expiresAt * 1000).toISOString() };
+    return { url, playbackId, vipStartedAt: isVip(request.user) ? request.user.vipStartedAt ?? null : null,
+      vipUntil: isVip(request.user) ? request.user.vipUntil : null,
+      allowBanner: request.user.type === 'registered' && !isVip(request.user), quality, preferred, qualities: available, expiresAt: new Date(expiresAt * 1000).toISOString() };
   }
 
   /** Streams a signed HLS asset, rewriting manifest references to signed URLs. */

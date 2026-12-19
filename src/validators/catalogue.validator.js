@@ -16,6 +16,7 @@ const episodeListQuerySchema = Joi.object({
 }).unknown(false);
 const dramaListQuerySchema = Joi.object({
   ...paginationFields,
+  section: Joi.string().valid('featured', 'new'),
   category: Joi.string().trim().max(100),
   tag: Joi.string().trim().max(100),
 }).unknown(false);

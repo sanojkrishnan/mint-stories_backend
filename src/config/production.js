@@ -20,7 +20,7 @@ function productionSettings(config, origins) {
   secureAddress(config.OTP_DELIVERY_URL, 'OTP_DELIVERY_URL');
   if (!config.OTP_DELIVERY_TOKEN?.trim()) throw new Error('Missing OTP_DELIVERY_TOKEN');
   const secrets = [config.JWT_ACCESS_SECRET, config.JWT_ADMIN_SECRET,
-    config.OTP_HASH_SECRET, config.PLAYBACK_SIGNING_SECRET];
+    config.OTP_HASH_SECRET, config.PLAYBACK_SIGNING_SECRET, config.OFFER_HISTORY_SECRET];
   if (new Set(secrets).size !== secrets.length || secrets.some(key => new Set(key).size < 10)) {
     throw new Error('Use independent random signing secrets');
   }

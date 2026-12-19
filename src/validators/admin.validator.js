@@ -14,7 +14,7 @@ const idParamsSchema = Joi.object({ id: objectId.required() }).unknown(false);
 const dramaBodySchema = Joi.object({
   title: Joi.string().trim().min(1).max(200),
   synopsis: Joi.string().allow('').max(10000),
-  coverUrl: Joi.string().uri().allow(''),
+  coverUrl: Joi.string().valid(''),
   categoryIds: Joi.array().items(objectId).unique(),
   tags: Joi.array().items(Joi.string().trim().min(1).max(60)).unique(),
   language: Joi.string().trim().max(40),
@@ -26,7 +26,7 @@ const episodeBodySchema = Joi.object({
   dramaId: objectId,
   episodeNumber: Joi.number().integer().min(1),
   title: Joi.string().trim().max(200).allow(''),
-  thumbnailUrl: Joi.string().uri().allow(''),
+  thumbnailUrl: Joi.string().valid(''),
   durationSeconds: Joi.number().integer().min(0),
   isFree: Joi.boolean(),
   status: Joi.string().valid('processing', 'hidden'),

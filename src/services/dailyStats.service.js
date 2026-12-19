@@ -24,12 +24,29 @@ function counters(group, scopeId) {
 // Count each qualified viewer once per scope using the current viewer's set.
 function countEvent(row, event, visited) {
   row.starts++;
+  if (event.qualifiedAt || event.replay) row.watchSeconds += event.activeSeconds;
   if (!event.qualifiedAt) return;
   row.views++;
-  row.watchSeconds += event.activeSeconds;
   if (event.completedAt) row.completions++;
   if (!visited.has(row)) row.viewers++;
   visited.add(row);
+}
+
+// Move a viewer to VIP at most once, even if the pass starts halfway through a day.
+function countMembership(drama, event, membership) {
+  drama.vipViewers ??= 0;
+  drama.unknownViewers ??= 0;
+  if (!event.qualifiedAt) return;
+  const previous = membership.get(drama);
+  if (previous === 'vip') return;
+  if (event.vipAtStart) {
+    if (previous === 'unknown') drama.unknownViewers--;
+    drama.vipViewers++;
+    membership.set(drama, 'vip');
+  } else if (event.vipAtStart == null && event.viewerType !== 'guest' && !previous) {
+    drama.unknownViewers++;
+    membership.set(drama, 'unknown');
+  }
 }
 
 // Rebuild one UTC day, streaming sessions in viewer and playback order.
@@ -51,6 +68,7 @@ async function calculateDay(day, now, excludeSeeds = false) {
     .allowDiskUse(true).lean().cursor();
   const visited = new Set();
   const progress = new Map();
+  const membership = new Map();
   let viewer;
   for await (const event of events) {
     if (event.synthetic && event.playbackId.startsWith('seedViews:')) includesSeeds = true;
@@ -58,11 +76,18 @@ async function calculateDay(day, now, excludeSeeds = false) {
       viewer = event.viewerKey;
       visited.clear();
       progress.clear();
+      membership.clear();
     }
     const drama = counters(dramas, event.dramaId);
     const episode = counters(episodes, event.episodeId);
     episode.dramaId = event.dramaId;
     episode.reached ??= 0;
+    countMembership(drama, event, membership);
+    // Older events may contain multiple qualified starts for one viewer on the same day.
+    if (event.qualifiedAt && visited.has(episode)) {
+      event.qualifiedAt = null;
+      event.replay = true;
+    }
     countEvent(site, event, visited);
     countEvent(drama, event, visited);
     countEvent(episode, event, visited);

@@ -43,6 +43,7 @@ exports.publish = async function publish(document, episode = false) {
       dramaId: drama._id, episodeId: episode ? document._id : undefined,
     } }, { upsert: true });
     if (!result.upsertedCount) return;
+    if (episode) await Drama.updateOne({ _id: drama._id }, { $max: { latestReleaseAt: new Date() } });
     const title = episode ? 'New episode' : 'New series';
     const body = drama.title + (episode ? ' - Episode ' + document.episodeNumber : '');
     void broadcast(title, body, drama.id).catch(() => console.warn('Release push delivery failed.'));

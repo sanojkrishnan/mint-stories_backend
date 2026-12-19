@@ -39,7 +39,7 @@ before(async () => {
 
 // Produce real encoded bytes without relying on external artwork.
 function image(format) {
-  return sharp({ create: { width: 24, height: 36, channels: 3, background: '#3b82f6' } })
+  return sharp({ create: { width: 27, height: 48, channels: 3, background: '#3b82f6' } })
     .toFormat(format).toBuffer();
 }
 
@@ -61,6 +61,9 @@ test('POST cover requires an admin and a valid existing drama', async () => {
 
 // Reject unsupported, oversized, corrupt and mislabeled input.
 test('POST cover validates one file and its contents before writing', async () => {
+  const wide = await sharp({ create: { width: 160, height: 90, channels: 3, background: '#ffffff' } }).png().toBuffer();
+  const rejected = await upload(wide, 'image/png').expect(400);
+  assert.equal(rejected.body.code, 'INVALID_COVER_RATIO');
   const png = await image('png');
   await request(app).post(endpoint).set('Authorization', authorization).expect(400);
   await request(app).post(endpoint).set('Authorization', authorization)
@@ -82,7 +85,7 @@ for (const format of ['jpeg', 'png', 'webp']) {
     assert.equal((await Drama.findById(drama.id)).coverUrl, coverUrl);
     const response = await request(app).get(coverUrl).expect(200).expect('Content-Type', 'image/jpeg');
     assert.equal(response.headers['cross-origin-resource-policy'], 'cross-origin');
-    assert.equal((await sharp(response.body).metadata()).height, 36);
+    assert.equal((await sharp(response.body).metadata()).height, 48);
     if (previous) await request(app).get(previous).expect(404);
     const home = await request(app).get('/api/v1/home').expect(200);
     const list = await request(app).get('/api/v1/dramas').expect(200);

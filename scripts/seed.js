@@ -88,6 +88,7 @@ async function seedDatabase({
         language: 'en',
         totalEpisodes: EPISODES_PER_DRAMA,
         status: 'published',
+        latestReleaseAt: new Date(Date.UTC(2026, 0, index + 1)),
         publishedAt: new Date(Date.UTC(2026, 0, index + 1)),
       };
       const drama = await DramaModel.findOneAndUpdate(

@@ -12,6 +12,8 @@ const breakdown = new mongoose.Schema({
   scopeId: mongoose.Schema.Types.ObjectId,
   dramaId: mongoose.Schema.Types.ObjectId,
   reached: Number,
+  vipViewers: Number,
+  unknownViewers: Number,
 }, { _id: false });
 
 // Keep the entire day's reporting snapshot atomic.

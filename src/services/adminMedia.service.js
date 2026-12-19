@@ -9,6 +9,7 @@ const { environment } = require('../config/env');
 const { createStorageService } = require('./storage.service');
 const bundledFfmpegPath = require('ffmpeg-static');
 
+const { createWatermark, watermarkFilter } = require('./videoWatermark');
 const { HLS_VARIANTS } = require('../config/videoQuality');
 
 /** Creates episode upload and HLS transcoding operations. */
@@ -63,6 +64,7 @@ function createAdminMediaService({
 /** Produces aligned 144p through 1080p HLS playlists using a local FFmpeg executable. */
 async function transcodeToHls(inputPath, outputDirectory, ffmpegPath) {
   await fs.mkdir(outputDirectory, { recursive: true });
+  const watermark = await createWatermark(path.dirname(outputDirectory));
   for (const variant of HLS_VARIANTS) {
     // Use the short edge for vertical video and force matching segment boundaries.
     const size = variant.height;
@@ -73,7 +75,9 @@ async function transcodeToHls(inputPath, outputDirectory, ffmpegPath) {
     const segmentPattern = path.join(variantDirectory, '%05d.ts');
     await runFfmpeg(ffmpegPath, [
       '-hide_banner', '-loglevel', 'error', '-y', '-i', inputPath,
-      '-map', '0:v:0', '-map', '0:a:0?', '-vf', scale, '-pix_fmt', 'yuv420p',
+      '-protocol_whitelist', 'file', '-f', 'image2', '-pattern_type', 'none', '-i', watermark,
+      '-filter_complex', watermarkFilter(scale, size),
+      '-map', '[branded]', '-map', '0:a:0?', '-pix_fmt', 'yuv420p',
       '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', String(variant.bandwidth),
       '-maxrate', String(variant.bandwidth), '-bufsize', String(variant.bandwidth * 2),
       '-c:a', 'aac', '-b:a', '96k', '-ac', '2',
@@ -91,7 +95,7 @@ async function transcodeToHls(inputPath, outputDirectory, ffmpegPath) {
   // Extract an early frame outside the HLS directory for public preview.
   await runFfmpeg(ffmpegPath, [
     '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(1, duration / 4)),
-    '-i', inputPath, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=-2:720',
+    '-i', inputPath, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1',
     '-q:v', '3', path.join(path.dirname(outputDirectory), 'thumbnail.jpg'),
   ]);
   return Math.ceil(duration * 1000) / 1000;

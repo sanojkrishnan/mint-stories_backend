@@ -1,7 +1,7 @@
 const Joi = require('joi');
 const { ApiError } = require('../middleware/errorHandler');
 
-const guestBodySchema = Joi.object({}).unknown(false);
+const guestBodySchema = Joi.object({ installationId: Joi.string().guid({ version: 'uuidv4' }) }).unknown(false);
 const refreshBodySchema = Joi.object({
   refreshToken: Joi.string().min(40).max(100).required(),
 }).unknown(false);

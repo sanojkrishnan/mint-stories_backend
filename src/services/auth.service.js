@@ -1,3 +1,4 @@
+const offers = require('./offerHistory.service');
 const verifyGoogle = require('./google.service');
 const User = require('../models/User');
 const RefreshToken = require('../models/RefreshToken');
@@ -14,6 +15,7 @@ function currentTime() {
 /** Creates auth operations using injectable persistence and token dependencies. */
 function createAuthService({
   UserModel = User,
+  OfferHistoryModel,
   RefreshTokenModel = RefreshToken,
   OtpCodeModel = OtpCode,
   tokens = tokenService,
@@ -22,6 +24,7 @@ function createAuthService({
 } = {}) {
   /** Persists a refresh-token hash and returns the raw token only to the caller. */
   async function issueTokenPair(user) {
+    if (user.deletionPending) throw new ApiError('Account unavailable.', 401, 'SESSION_CHANGED');
     const accessToken = tokens.createAccessToken(user);
     const refreshToken = tokens.createRefreshToken();
     const now = clock();
@@ -44,8 +47,10 @@ function createAuthService({
   }
 
   /** Creates a guest user and returns a newly issued access/refresh token pair. */
-  async function createGuest() {
-    const user = await UserModel.create({ type: 'guest' });
+  async function createGuest(installationId) {
+    const installationHash = offers.installationHash(installationId);
+    const returningViewer = !installationHash || await offers.returningViewer({ installationHash }, OfferHistoryModel);
+    const user = await UserModel.create({ type: 'guest', installationHash, returningViewer });
     return issueTokenPair(user);
   }
 
@@ -180,8 +185,15 @@ function createAuthService({
       await user.save();
     }
     if (!user) {
+      const returningViewer = await offers.returningViewer({
+        ...contact, ...identity, installationHash: authenticatedUser?.installationHash,
+      }, OfferHistoryModel);
+      if (returningViewer && authenticatedUser?.installationHash) {
+        await offers.remember({ installationHash: authenticatedUser.installationHash });
+      }
       const registration = {
-        ...contact, ...identity, displayName: name, type: 'registered', coins: 100, registeredAt: new Date(),
+        ...contact, ...identity, displayName: name, type: 'registered',
+        returningViewer, coins: returningViewer ? 0 : 100, registeredAt: clock(),
         passwordHash: await passwords.hashPassword(password), sessionVersion: 1,
       };
       if (authenticatedUser) {

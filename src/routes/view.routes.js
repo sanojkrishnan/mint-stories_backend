@@ -8,7 +8,8 @@ const sample = Joi.object({
   playbackId: Joi.string().uuid().required(),
   activeSeconds: Joi.number().min(0).max(86400).required(),
   ranges: Joi.array().max(100).items(Joi.array().length(2).items(Joi.number().min(0).max(86400))),
-  uniqueSeconds: Joi.number().min(0).max(Joi.ref('activeSeconds')).required(),
+  mediaSeconds: Joi.number().min(0).max(172800),
+  uniqueSeconds: Joi.number().min(0).max(86400).required(),
 }).strict().required();
 
 // Bound per-account report volume within each server process.

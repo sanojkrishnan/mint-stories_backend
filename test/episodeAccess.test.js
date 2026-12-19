@@ -56,6 +56,7 @@ test('five included episodes per series, then paid access and expiring VIP', asy
   const response = await request(app).get('/api/v1/episodes/' + episodes[5].id + '/play')
     .set('Authorization', 'Bearer ' + createAccessToken(member)).expect(200);
   assert.equal(response.body.data.allowBanner, false);
+  assert.equal(response.body.data.vipUntil, member.vipUntil.toISOString());
   const offers = await request(app).get('/api/v1/rewards/vip')
     .set('Authorization', 'Bearer ' + createAccessToken(member)).expect(200);
   assert.equal(offers.body.data.vipUntil, member.vipUntil.toISOString());
@@ -98,6 +99,10 @@ test('authenticated store grants are atomic', async () => {
   }
   const member = await User.findById(user.id);
   assert.equal(member.vipUntil.getTime(), event.purchased_at_ms + 402 * 86400000);
+  assert.equal(member.vipStartedAt.getTime(), event.purchased_at_ms);
+  const profile = await request(app).get('/api/v1/me').set('Authorization', 'Bearer ' + createAccessToken(member)).expect(200);
+  assert.equal(profile.body.data.vipStartedAt, member.vipStartedAt.toISOString());
+  assert.equal(profile.body.data.vipUntil, member.vipUntil.toISOString());
   assert.equal(member.purchaseIds.length, 4);
 });
 

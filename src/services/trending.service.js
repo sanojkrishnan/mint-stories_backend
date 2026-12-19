@@ -23,7 +23,8 @@ async function getTrendingDramas(limit, offset = 0) {
   const firstLike = Types.ObjectId.createFromTime(Math.floor(since.getTime() / 1000));
   return ViewEvent.aggregate([
     { $match: { qualifiedAt: { $gte: since }, synthetic: { $ne: true } } },
-    { $group: { _id: '$dramaId', views: { $sum: 1 } } },
+    { $group: { _id: { drama: '$dramaId', episode: '$episodeId', viewer: '$viewerKey' } } },
+    { $group: { _id: '$_id.drama', views: { $sum: 1 } } },
     socialTotals(EpisodeLike, { _id: { $gte: firstLike } }, 'likes'),
     socialTotals(EpisodeShare, { createdAt: { $gte: since } }, 'shares'),
     { $group: { _id: '$_id', likes: { $sum: '$likes' }, views: { $sum: '$views' }, shares: { $sum: '$shares' } } },

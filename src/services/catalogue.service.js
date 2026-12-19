@@ -6,6 +6,9 @@ const Episode = require('../models/Episode');
 const trending = require('./trending.service');
 const { ApiError } = require('../middleware/errorHandler');
 
+const { releaseFilter } = require('./catalogueWindows.service');
+const newestFirst = { latestReleaseAt: -1, _id: -1 };
+const trendingLimit = 50;
 const DEFAULT_PAGE_SIZE = 20;
 
 /** Creates read-only catalogue operations using injectable Mongoose models. */
@@ -18,18 +21,16 @@ function createCatalogueService({
 } = {}) {
   /** Returns published home sections and active categories from catalogue records. */
   async function getHome(limit = DEFAULT_PAGE_SIZE) {
+    const now = new Date();
     const [categories, banners, newReleases, trending] = await Promise.all([
       CategoryModel.find({ isActive: true }).sort({ sortOrder: 1, _id: 1 }),
-      DramaModel.find({
-        status: 'published',
-        coverUrl: { $exists: true, $ne: '' },
-      })
-        .sort({ publishedAt: -1, _id: 1 })
+      DramaModel.find({ status: 'published', ...releaseFilter('featured', now) })
+        .sort(newestFirst)
         .limit(limit),
-      DramaModel.find({ status: 'published' })
-        .sort({ publishedAt: -1, _id: 1 })
+      DramaModel.find({ status: 'published', ...releaseFilter('new', now) })
+        .sort(newestFirst)
         .limit(limit),
-      getTrendingDramas(limit),
+      getTrendingDramas(Math.min(limit, trendingLimit)),
     ]);
     const byCategory = [];
 
@@ -38,7 +39,7 @@ function createCatalogueService({
         status: 'published',
         categoryIds: category._id,
       })
-        .sort({ publishedAt: -1, _id: 1 })
+        .sort(newestFirst)
         .limit(limit);
 
       byCategory.push({ category, dramas });
@@ -50,7 +51,10 @@ function createCatalogueService({
 
   // Read an extra ranked series to detect the next page.
   async function getTrendingPage({ page, limit }) {
-    const items = await getTrendingDramas(limit + 1, (page - 1) * limit);
+    const offset = (page - 1) * limit;
+    const remaining = trendingLimit - offset;
+    if (remaining <= 0) return { items: [], hasMore: false };
+    const items = await getTrendingDramas(Math.min(limit + 1, remaining), offset);
     await addViewCounts(readViews, items);
     return { items: items.slice(0, limit), hasMore: items.length > limit };
   }
@@ -82,8 +86,8 @@ function createCatalogueService({
   }
 
   /** Lists published dramas with optional active-category and tag filters. */
-  async function getDramas({ category, tag, page = 1, limit = DEFAULT_PAGE_SIZE } = {}) {
-    const filter = { status: 'published' };
+  async function getDramas({ category, tag, section, page = 1, limit = DEFAULT_PAGE_SIZE } = {}) {
+    const filter = { status: 'published', ...releaseFilter(section) };
 
     if (category) {
       const categoryId = await resolveActiveCategoryId(category);
@@ -102,7 +106,7 @@ function createCatalogueService({
     const offset = (page - 1) * limit;
     const [items, total] = await Promise.all([
       DramaModel.find(filter)
-        .sort({ publishedAt: -1, _id: 1 })
+        .sort(newestFirst)
         .skip(offset)
         .limit(limit),
       DramaModel.countDocuments(filter),
@@ -118,12 +122,12 @@ function createCatalogueService({
     const expression = new RegExp(escapedQuery, 'i');
     const filter = {
       status: 'published',
-      $or: [{ title: expression }, { tags: expression }],
+      $or: require('./catalogueSearch.service').searchConditions(DramaModel, q, expression),
     };
     const offset = (page - 1) * limit;
     const [items, total] = await Promise.all([
       DramaModel.find(filter)
-        .sort({ publishedAt: -1, _id: 1 })
+        .sort(newestFirst)
         .skip(offset)
         .limit(limit),
       DramaModel.countDocuments(filter),

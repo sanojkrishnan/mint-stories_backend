@@ -31,14 +31,24 @@ test('daily stats deduplicate viewers and replace prior results including zeros'
   await rebuildDay(day, day);
   const stats = await DailyStats.findOne();
   assert.equal(stats.starts, 5);
-  assert.equal(stats.views, 4);
+  assert.equal(stats.views, 3);
   assert.equal(stats.watchSeconds, 40);
   assert.equal(stats.viewers, 2);
   assert.equal(stats.dramas[0].viewers, 2);
-  assert.equal(stats.categories[1].views, 4);
+  assert.equal(stats.categories[1].views, 3);
   assert.equal(stats.episodes[1].reached, 1);
   assert.equal(stats.episodes[1].viewers, 2);
   assert.equal(stats.finalizedAt, null);
+  // Multiple sessions and a same-day upgrade still count as one VIP viewer.
+  for (const vipAtStart of [false, true, true]) {
+    await ViewEvent.create({ ...event, viewerType: 'registered', viewerKey: 'member', vipAtStart,
+      episodeId: first.id, playbackId: randomUUID() });
+  }
+  await rebuildDay(day, day);
+  const updated = await DailyStats.findOne();
+  assert.equal(updated.dramas[0].viewers, 3);
+  assert.equal(updated.dramas[0].vipViewers, 1);
+  assert.equal(updated.dramas[0].unknownViewers, 0);
   await ViewEvent.deleteMany({});
   await rebuildDay(day, new Date(day.getTime() + 2 * dayMilliseconds));
   assert.equal(await DailyStats.countDocuments(), 1);

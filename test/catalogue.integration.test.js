@@ -107,13 +107,12 @@ test('GET /api/v1/home fills all sections from the temporary database', async ()
   assert.equal(response.status, 200);
   assert.deepEqual(response.body.data.banners.map((drama) => drama.title), [
     'Moonlight Promise',
-    'The Hidden Key',
   ]);
   assert.deepEqual(response.body.data.trending.map((drama) => drama.title), [
     'Moonlight Promise',
     'The Hidden Key',
   ]);
-  assert.equal(response.body.data.newReleases.length, 2);
+  assert.deepEqual(response.body.data.newReleases.map(item => item.title), ['The Hidden Key']);
   assert.equal(response.body.data.byCategory.length, 2);
   assert.ok(response.body.data.byCategory.every((section) => section.dramas.every(
     (drama) => drama.status === 'published',
@@ -138,10 +137,10 @@ test('series cards share qualified view counts across catalogue endpoints', asyn
     { ...event, playbackId: 'start' },
   ]);
   const home = (await request(app).get('/api/v1/home').expect(200)).body.data;
-  for (const section of [home.banners, home.newReleases, home.trending, home.byCategory[0].dramas]) {
+  for (const section of [home.banners, home.trending, home.byCategory[0].dramas]) {
     assert.equal(section[0].viewCount, 1201);
   }
-  assert.equal(home.banners[1].viewCount, 0);
+  assert.equal(home.newReleases[0].viewCount, 0);
   for (const path of ['dramas', 'search?q=moon', 'home/trending']) {
     const result = await request(app).get('/api/v1/' + path).expect(200);
     assert.equal(result.body.data.items[0].viewCount, 1201);
@@ -183,7 +182,7 @@ async function insertCatalogueFixture() {
       categoryIds: [romance._id],
       tags: ['moon', 'romance'],
       status: 'published',
-      publishedAt: new Date('2026-02-02T00:00:00Z'),
+      publishedAt: new Date(Date.now() - 86400000),
     },
     {
       title: 'The Hidden Key',
@@ -191,7 +190,7 @@ async function insertCatalogueFixture() {
       categoryIds: [mystery._id],
       tags: ['mystery', 'secret'],
       status: 'published',
-      publishedAt: new Date('2026-02-01T00:00:00Z'),
+      publishedAt: new Date(Date.now() - 10 * 86400000),
     },
     {
       title: 'Moonlight Draft',

@@ -9,7 +9,10 @@ const { handle, verify, purchase } = require('../controllers/reward.controller')
 const identifier = Joi.string().hex().length(24).lowercase().required();
 const coins = Joi.number().integer().min(1).max(1000000);
 
-// Restrict payouts to provider callbacks and super admin decisions.
+const { products, welcome } = require('../services/purchase.service');
+const queue = Joi.string().valid('video', 'follow');
+
+// Separate mobile completions from privileged settings and provider callbacks.
 module.exports = function rewardRoutes(userModel, AdminUserModel) {
   const router = express.Router();
   const viewer = [createAuthMiddleware({ userModel }), registered];
@@ -23,7 +26,7 @@ module.exports = function rewardRoutes(userModel, AdminUserModel) {
   router.post('/rewards/checkin', viewer, handle('checkin'));
   router.post('/rewards/unlock', viewer, validateUserBody(Joi.object({ episodeId: identifier })), handle('unlock'));
   router.post('/rewards/claim', viewer, validateUserBody(Joi.object({
-    taskId: identifier, proof: Joi.string().trim().max(300).required(),
+    taskId: identifier, queue, opened: Joi.boolean().strict().valid(true).required(),
   })), handle('submit'));
   router.get('/admin/rewards', admin, handle('dashboard'));
   router.post('/admin/rewards/tasks', admin, validateUserBody(Joi.object({
@@ -32,8 +35,12 @@ module.exports = function rewardRoutes(userModel, AdminUserModel) {
   })), handle('create'));
   router.patch('/admin/rewards/tasks/:id', admin, validateUserParams(Joi.object({ id: identifier })),
     validateUserBody(Joi.object({ coins, active: Joi.boolean() }).min(1)), handle('edit'));
-  router.post('/admin/rewards/review', admin, validateUserBody(Joi.object({
-    claimId: identifier, approve: Joi.boolean().required(),
-  })), handle('review'));
+  router.post('/admin/rewards/queue', admin, validateUserBody(Joi.object({
+    queue: queue.required(), coins: coins.required(), limit: Joi.number().integer().min(1).max(720).required(),
+    urls: Joi.array().items(Joi.string().trim().uri({ scheme: ['https'] }).max(1000)).required(),
+  })), handle('saveQueue'));
+  router.post('/admin/rewards/remove-link', admin, validateUserBody(Joi.object({ id: identifier })), handle('removeLink'));
+  const prices = Object.fromEntries([...products, welcome].map(product => [product.id, coins.required()]));
+  router.post('/admin/rewards/prices', admin, validateUserBody(Joi.object(prices)), handle('savePrices'));
   return router;
 };

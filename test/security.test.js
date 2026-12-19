@@ -14,7 +14,7 @@ test('production rejects insecure settings and shared signing keys', () => {
     OTP_DELIVERY_URL: 'https://otp.example.com/send', OTP_DELIVERY_TOKEN: 'test',
     MONGODB_URI: 'mongodb://db.example.com/app',
   };
-  for (const key of ['JWT_ACCESS_SECRET', 'JWT_ADMIN_SECRET', 'OTP_HASH_SECRET', 'PLAYBACK_SIGNING_SECRET']) {
+  for (const key of ['JWT_ACCESS_SECRET', 'JWT_ADMIN_SECRET', 'OTP_HASH_SECRET', 'PLAYBACK_SIGNING_SECRET', 'OFFER_HISTORY_SECRET']) {
     config[key] = randomBytes(32).toString('hex');
   }
   const origins = ['https://admin.example.com'];

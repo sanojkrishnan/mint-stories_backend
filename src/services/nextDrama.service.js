@@ -10,7 +10,7 @@ module.exports = async function getNextDrama(dramaId, userId) {
   const [next] = await Drama.aggregate([
     { $match: { _id: { $nin: [current._id, ...seen] }, status: 'published',
       categoryIds: { $in: current.categoryIds } } },
-    { $sort: { publishedAt: -1, _id: -1 } },
+    { $sort: { latestReleaseAt: -1, _id: -1 } },
     { $lookup: {
       from: Episode.collection.name, localField: '_id', foreignField: 'dramaId', as: 'first',
       pipeline: [

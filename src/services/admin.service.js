@@ -63,7 +63,11 @@ function createAdminService({
   /** Updates a document while applying schema validation. */
   async function update(model, id, values) {
     const publishing = model === Drama && values.status === 'published';
-    const previous = publishing && await model.findById(id).select('status');
+    const previous = publishing && await model.findById(id).select('status publishedAt latestReleaseAt');
+    if (publishing && previous && !previous.latestReleaseAt) {
+      const publishedAt = values.publishedAt ?? previous.publishedAt ?? new Date();
+      values = { ...values, publishedAt, latestReleaseAt: publishedAt };
+    }
     const document = await model.findByIdAndUpdate(id, { $set: values }, {
       new: true,
       runValidators: true,

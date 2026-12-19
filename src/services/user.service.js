@@ -1,3 +1,4 @@
+const { isVip } = require('./purchase.service');
 const User = require('../models/User');
 const Favorite = require('../models/Favorite');
 const WatchHistory = require('../models/WatchHistory');
@@ -120,8 +121,9 @@ function createUserService({
       phone: user.phone || null,
       googleWebClientId: user.type === 'guest' ? googleClientId() : undefined,
       hasPassword: (user.sessionVersion ?? 0) > 0,
+      ...(isVip(user) ? { vipStartedAt: user.vipStartedAt ?? null, vipUntil: user.vipUntil } : {}),
       coins: user.coins ?? 0,
-      remainingPreviews: Math.max(0, 10 - (user.previews?.length ?? 0)),
+      remainingPreviews: user.returningViewer ? 0 : Math.max(0, 10 - (user.previews?.length ?? 0)),
       displayName: user.displayName || null,
       avatarUrl: user.avatarUrl || null,
       createdAt: user.createdAt || null,
