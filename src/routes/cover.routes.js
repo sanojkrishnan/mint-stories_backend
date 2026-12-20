@@ -35,6 +35,8 @@ function createCoverRoutes({ adminUserModel, coverService }) {
   });
   router.post('/admin/dramas/:id/cover', requireAdmin, validateAdminParams(idParamsSchema),
     receiveCover, controller.uploadCover);
+  router.post('/admin/dramas/:id/featured-cover', requireAdmin, validateAdminParams(idParamsSchema),
+    receiveCover, controller.uploadFeaturedCover);
   router.get('/covers/:filename', controller.getCover);
   return router;
 }

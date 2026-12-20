@@ -160,4 +160,4 @@ async function getAnalytics(report, query, dramaId, role) {
   return { ...coverage, total: items.length, items: items.slice(start, start + query.limit) };
 }
 
-module.exports = { getAnalytics };
+module.exports = { getAnalytics, dateRange };

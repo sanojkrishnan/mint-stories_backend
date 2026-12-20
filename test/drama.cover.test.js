@@ -75,6 +75,25 @@ test('POST cover validates one file and its contents before writing', async () =
   assert.equal(objects.size, 0);
 });
 
+// Landscape artwork must never overwrite or reuse the portrait slot.
+test('featured covers enforce 16:9 and both images remain available', async () => {
+  const path = endpoint.replace('/cover', '/featured-cover');
+  await request(app).post(path).attach('cover', await image('png'), 'portrait.png').expect(401);
+  await request(app).post(path).set('Authorization', authorization)
+    .attach('cover', await image('png'), 'portrait.png').expect(400);
+  const wide = await sharp({ create: { width: 320, height: 180, channels: 3, background: '#364153' } }).png().toBuffer();
+  const result = await request(app).post(path).set('Authorization', authorization)
+    .attach('cover', wide, 'featured.png').expect(200);
+  const { featuredCoverUrl } = result.body.data;
+  const updated = await upload(await image('jpeg'), 'image/jpeg').expect(200);
+  assert.equal(updated.body.data.featuredCoverUrl, featuredCoverUrl);
+  const banner = await request(app).get(featuredCoverUrl).expect(200);
+  assert.equal((await sharp(banner.body).metadata()).width, 320);
+  await request(app).get(updated.body.data.coverUrl).expect(200);
+  const home = await request(app).get('/api/v1/home').expect(200);
+  assert.equal(home.body.data.banners[0].featuredCoverUrl, featuredCoverUrl);
+});
+
 for (const format of ['jpeg', 'png', 'webp']) {
   // Check persistence, storage round trip and public catalogue visibility.
   test('POST and GET cover handle ' + format, async () => {

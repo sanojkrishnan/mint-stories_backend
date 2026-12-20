@@ -40,3 +40,21 @@ test('profile support accepts guest and member messages for super admins only', 
   const older = await client.get(inbox + '?before=' + page.body.data.next).set('Authorization', owner).expect(200);
   assert.deepEqual(older.body.data, response.body.data);
 });
+
+// Concurrent private feedback awards the fixed credit once without accepting client pricing.
+test('only private member feedback earns 20 coins once', async () => {
+  const member = await User.create({ type: 'registered', coins: 0 });
+  const guest = await User.create({ type: 'guest' });
+  const body = { kind: 'feedback', message: 'Improve the font.' };
+  // Send an authenticated support message.
+  function send(user, data) {
+    return request(app).post('/api/v1/support').set('Authorization', 'Bearer ' + createAccessToken(user)).send(data);
+  }
+  assert.equal((await send(guest, body).expect(201)).body.data.coinsAwarded, 0);
+  await send(member, { ...body, coins: 100 }).expect(400);
+  const responses = await Promise.all([send(member, body).expect(201), send(member, body).expect(201)]);
+  assert.deepEqual(responses.map(item => item.body.data.coinsAwarded).sort(), [0, 20]);
+  assert.equal((await User.findById(member.id)).coins, 20);
+  const wallet = await request(app).get('/api/v1/rewards').set('Authorization', 'Bearer ' + createAccessToken(member)).expect(200);
+  assert.equal(wallet.body.data.feedbackCoins, 0);
+});

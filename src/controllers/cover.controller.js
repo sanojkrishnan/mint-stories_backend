@@ -8,6 +8,12 @@ function createCoverController(coverService) {
     response.json({ success: true, data });
   }
 
+  // Replace only the landscape banner for this series.
+  async function uploadFeaturedCover(request, response) {
+    const data = await coverService.uploadCover(request.validatedParams.id, request.file, true);
+    response.json({ success: true, data });
+  }
+
   // Permit cross-origin display from the separately hosted admin panel.
   async function getCover(request, response) {
     const image = await coverService.getCover(request.params.filename);
@@ -17,7 +23,7 @@ function createCoverController(coverService) {
     await pipeline(image, response);
   }
 
-  return { uploadCover, getCover };
+  return { uploadCover, uploadFeaturedCover, getCover };
 }
 
 module.exports = { createCoverController };

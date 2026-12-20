@@ -44,15 +44,16 @@ test('debits, link rewards and ad credits are idempotent', async () => {
   const admin = await Admin.create({ email: 'owner@example.com', passwordHash: 'example', role: 'super_admin' });
   const owner = 'Bearer ' + createAdminToken(admin);
   const drama = await Drama.create({ title: 'Member', status: 'published' });
-  const previous = await Episode.create({ dramaId: drama.id, episodeNumber: 5, status: 'ready', hlsPath: 'a/master.m3u8' });
+  const previous = await Episode.create({ dramaId: drama.id, episodeNumber: 10, status: 'ready', hlsPath: 'a/master.m3u8' });
   user.completedEpisodes.push(previous._id);
   await user.save();
-  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 6, status: 'ready', hlsPath: 'a/master.m3u8' });
+  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 11, status: 'ready', hlsPath: 'a/master.m3u8' });
   const path = '/api/v1/episodes/' + episode.id + '/play';
   await request(app).get(path).set('Authorization', auth).expect(403);
   const wallet = '/api/v1/rewards';
   const dashboard = '/api/v1/admin/rewards';
   const price = (await rewards.list(user)).price;
+  assert.equal(price, 20);
   await Promise.all([1, 2].map(() => request(app).post(wallet + '/unlock').set('Authorization', auth)
     .send({ episodeId: episode.id }).expect(200)));
   await request(app).get(path).set('Authorization', auth).set('DNT', '1').expect(200);
@@ -72,10 +73,10 @@ test('debits, link rewards and ad credits are idempotent', async () => {
 test('rewarded playback counts distinct ad receipts and costs no coins', async () => {
   const viewer = await User.create({ type: 'registered', email: 'ads@example.com', coins: 3 });
   const drama = await Drama.create({ title: 'Ads', status: 'published' });
-  const previous = await Episode.create({ dramaId: drama.id, episodeNumber: 5, status: 'ready', hlsPath: 'a/master.m3u8' });
+  const previous = await Episode.create({ dramaId: drama.id, episodeNumber: 10, status: 'ready', hlsPath: 'a/master.m3u8' });
   viewer.completedEpisodes.push(previous._id);
   await viewer.save();
-  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 6, status: 'ready', hlsPath: 'a/master.m3u8' });
+  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 11, status: 'ready', hlsPath: 'a/master.m3u8' });
   const ad = { kind: 'episode', id: episode.id, transaction: 'first', userId: viewer.id };
   await rewards.rewardAd(ad);
   await rewards.rewardAd(ad);

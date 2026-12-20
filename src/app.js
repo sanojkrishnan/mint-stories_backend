@@ -85,6 +85,7 @@ function createApp(options = {}) {
   app.use('/api/v1/episodes', createSocialRoutes(userModel));
   app.use('/api/v1', createUserRoutes({ userService, userModel }));
   app.use('/api/v1/admin', createAdminRoutes({ adminService, adminUserModel }));
+  app.use('/api/v1/admin/analytics/earnings', require('./routes/earnings.routes')(adminUserModel));
   app.use('/api/v1/admin/analytics', createAdminAnalyticsRoutes(adminUserModel));
   app.use('/api/v1/admin', createAdminMediaRoutes({ adminMediaService, adminUserModel }));
   app.use('/api/v1/analytics', createViewRoutes({ userModel }));

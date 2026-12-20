@@ -21,8 +21,8 @@ async function createWatermark(workspace) {
   const filename = path.join(workspace, 'mint-stories.png');
   const image = '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="168" viewBox="0 0 160 28">' +
     '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="' + lettering + '" stroke="#364153" stroke-width="5" opacity=".55"/>' +
-    '<path d="' + lettering + '" stroke="#ffffff" stroke-width="3.2" opacity=".68"/></g></svg>';
+    '<path d="' + lettering + '" stroke="#364153" stroke-width="5" opacity=".19"/>' +
+    '<path d="' + lettering + '" stroke="#ffffff" stroke-width="3.2" opacity=".32"/></g></svg>';
   await sharp(Buffer.from(image)).png().toFile(filename);
   return filename;
 }

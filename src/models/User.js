@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema(
     sessionVersion: { type: Number, default: 0 },
     googleId: { type: String, unique: true, sparse: true },
     coins: { type: Number, default: 0, min: 0 },
+    feedbackRewardedAt: Date,
     completedEpisodes: [mongoose.Schema.Types.ObjectId],
     vipStartedAt: Date,
     vipUntil: Date,

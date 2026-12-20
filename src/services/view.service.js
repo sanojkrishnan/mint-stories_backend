@@ -96,7 +96,8 @@ async function recordView(user, { playbackId, activeSeconds, mediaSeconds = acti
     ] },
   }, [{ $set: updates }], { returnDocument: 'after', updatePipeline: true });
   const accepted = await qualify(user, updated || await ViewEvent.findById(event._id));
-  if (accepted.completedAt || (updated && await resumedCompletion(user, updated, ranges))) {
+  const completed = Boolean(accepted.completedAt || (updated && await resumedCompletion(user, updated, ranges)));
+  if (completed) {
     await User.updateOne({ _id: user._id, completedEpisodes: { $ne: event.episodeId } },
       { $addToSet: { completedEpisodes: event.episodeId } });
   }
@@ -104,7 +105,7 @@ async function recordView(user, { playbackId, activeSeconds, mediaSeconds = acti
     activeSeconds: accepted.activeSeconds,
     uniqueSeconds: accepted.uniqueSeconds,
     qualified: Boolean(accepted.qualifiedAt),
-    completed: Boolean(accepted.completedAt),
+    completed,
   };
 }
 

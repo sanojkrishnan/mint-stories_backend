@@ -13,20 +13,22 @@ const { createAccessToken } = require('../src/services/token.service');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
 // Exercise sequential coverage and ensure a direct debit cannot bypass it.
-test('five included episodes per series, then paid access and expiring VIP', async () => {
+test('ten included episodes per series, then paid access and expiring VIP', async () => {
   const user = await User.create({ type: 'registered', coins: 0 });
   const drama = await Drama.create({ title: 'Sequence', status: 'published' });
-  const episodes = await Episode.insertMany(Array.from({ length: 7 }, (_, index) => ({
+  const episodes = await Episode.insertMany(Array.from({ length: 12 }, (_, index) => ({
     dramaId: drama.id, episodeNumber: index + 1, status: 'ready', hlsPath: 'a/master.m3u8', durationSeconds: 100,
   })));
   const access = '/api/v1/rewards/series/' + drama.id + '/access';
   const auth = 'Bearer ' + createAccessToken(user);
   await request(app).get(access).expect(401);
   const initial = await request(app).get(access).set('Authorization', auth).expect(200);
-  assert.deepEqual(initial.body.data, [1]);
+  const free = Array.from({ length: 10 }, (_, index) => index + 1);
+  assert.deepEqual(initial.body.data, free);
+  await rewards.authorizePlayback(user, episodes[9]);
   const blocked = { code: 'PREVIOUS_EPISODE_REQUIRED' };
-  await assert.rejects(rewards.unlock(user, { episodeId: episodes[5].id }), blocked);
-  for (const episode of episodes.slice(0, 5)) {
+  await assert.rejects(rewards.unlock(user, { episodeId: episodes[10].id }), blocked);
+  for (const episode of episodes.slice(9, 10)) {
     const current = await User.findById(user.id);
     await rewards.authorizePlayback(current, episode);
     await rewards.unlock(current, { episodeId: episode.id });
@@ -43,26 +45,48 @@ test('five included episodes per series, then paid access and expiring VIP', asy
   }
   const member = await User.findById(user.id);
   const choices = await request(app).get(access).set('Authorization', auth).expect(200);
-  assert.deepEqual(choices.body.data, [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(choices.body.data, [...free, 11]);
   const guest = await User.create({ type: 'guest' });
   const previews = await request(app).get(access).set('Authorization', 'Bearer ' + createAccessToken(guest)).expect(200);
-  assert.deepEqual(previews.body.data, [1]);
+  assert.deepEqual(previews.body.data, free);
   assert.equal((await User.findById(guest.id)).previews.length, 0);
   assert.equal(member.unlocks.length, 0);
-  await assert.rejects(rewards.authorizePlayback(member, episodes[5]), { code: 'UNLOCK_REQUIRED' });
-  await assert.rejects(rewards.unlock(member, { episodeId: episodes[5].id }), { code: 'LOW_BALANCE' });
+  await assert.rejects(rewards.authorizePlayback(member, episodes[10]), { code: 'UNLOCK_REQUIRED' });
+  await assert.rejects(rewards.unlock(member, { episodeId: episodes[10].id }), { code: 'LOW_BALANCE' });
   member.vipUntil = new Date(Date.now() + 60000);
   await member.save();
-  const response = await request(app).get('/api/v1/episodes/' + episodes[5].id + '/play')
+  const response = await request(app).get('/api/v1/episodes/' + episodes[10].id + '/play')
     .set('Authorization', 'Bearer ' + createAccessToken(member)).expect(200);
   assert.equal(response.body.data.allowBanner, false);
   assert.equal(response.body.data.vipUntil, member.vipUntil.toISOString());
   const offers = await request(app).get('/api/v1/rewards/vip')
     .set('Authorization', 'Bearer ' + createAccessToken(member)).expect(200);
   assert.equal(offers.body.data.vipUntil, member.vipUntil.toISOString());
-  await assert.rejects(rewards.authorizePlayback(member, episodes[6]), blocked);
+  await assert.rejects(rewards.authorizePlayback(member, episodes[11]), blocked);
   member.vipUntil = new Date(0);
-  await assert.rejects(rewards.authorizePlayback(member, episodes[5]), { code: 'UNLOCK_REQUIRED' });
+  await assert.rejects(rewards.authorizePlayback(member, episodes[10]), { code: 'UNLOCK_REQUIRED' });
+});
+
+// Starting at episode ten is sufficient, and permanent grants survive gaps in earlier history.
+test('continuation spends exactly 20 once and previously unlocked episodes stay selectable', async () => {
+  const drama = await Drama.create({ title: 'Jump', status: 'published' });
+  const [ten, eleven, twelve, thirteen] = await Episode.insertMany([10, 11, 12, 13].map(episodeNumber => ({
+    dramaId: drama.id, episodeNumber, status: 'ready', hlsPath: 'a/master.m3u8',
+  })));
+  const member = await User.create({ type: 'registered', coins: 20, completedEpisodes: [ten.id], unlocks: [thirteen.id] });
+  const auth = 'Bearer ' + createAccessToken(member);
+  const base = '/api/v1/rewards';
+  const access = await request(app).get(base + '/series/' + drama.id + '/access').set('Authorization', auth).expect(200);
+  assert.deepEqual(access.body.data, [10, 11, 13]);
+  await rewards.authorizePlayback(member, thirteen);
+  await assert.rejects(rewards.authorizePlayback(member, twelve), { code: 'PREVIOUS_EPISODE_REQUIRED' });
+  for (const episode of [eleven, thirteen, eleven]) {
+    await request(app).post(base + '/unlock').set('Authorization', auth).send({ episodeId: episode.id }).expect(200);
+    await request(app).get('/api/v1/episodes/' + episode.id + '/play').set('Authorization', auth).set('DNT', '1').expect(200);
+  }
+  const saved = await User.findById(member.id);
+  assert.equal(saved.coins, 0);
+  assert.equal(saved.unlocks.length, 2);
 });
 
 // Count a resumed second half once even if the first half was replayed.

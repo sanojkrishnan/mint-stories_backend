@@ -1,4 +1,5 @@
 const { timingSafeEqual } = require('node:crypto');
+const { recordReceipt } = require('./storeReceipt.service');
 const User = require('../models/User');
 const { ApiError } = require('../middleware/errorHandler');
 
@@ -71,6 +72,7 @@ async function receivePurchase(header, event) {
   if (!result.matchedCount && !await User.exists({ _id: event.app_user_id, purchaseIds: transaction })) {
     throw new ApiError('Purchase account unavailable.', 409);
   }
+  await recordReceipt(event, transaction, product);
 }
 
 module.exports = { isVip, products, welcome, productsFor, receivePurchase };

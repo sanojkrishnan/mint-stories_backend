@@ -3,6 +3,7 @@ const Drama = require('../models/Drama');
 const Episode = require('../models/Episode');
 const { Task, Invitation } = require('../models/RewardTask');
 const { ApiError } = require('../middleware/errorHandler');
+const { feedbackReward } = require('./support.service');
 const builtin = require('./builtinRewards.service');
 const social = require('./socialRewards.service');
 const { isVip } = require('./purchase.service');
@@ -13,20 +14,22 @@ exports.checkin = async function checkin(user) {
   return builtin.checkin(user);
 };
 
-const price = Number(process.env.EPISODE_COINS || 10);
-if (!Number.isSafeInteger(price) || price < 1) throw new Error('Invalid EPISODE_COINS');
+const price = 20;
+const freeEpisodes = 10;
 const ads = process.env.EPISODE_ADS === '2' ? 2 : 1;
 
 // Check publication before consuming a preview or applying a payment.
 async function checkEpisode(user, episodeId, episode) {
   const item = episode || await Episode.findOne({ _id: episodeId, status: 'ready' });
-  if (!item?.hlsPath || !await Drama.exists({ _id: item.dramaId, status: 'published' })) {
+  if (!item?.hlsPath || !Number.isInteger(item.episodeNumber) || item.episodeNumber < 1 ||
+      !await Drama.exists({ _id: item.dramaId, status: 'published' })) {
     throw new ApiError('Episode unavailable.', 404, 'EPISODE_NOT_READY');
   }
-  if (item.episodeNumber > 1 && !await Episode.exists({
+  if (item.episodeNumber <= freeEpisodes || user.unlocks.includes(item._id)) return true;
+  if (!await Episode.exists({
     dramaId: item.dramaId, episodeNumber: item.episodeNumber - 1, _id: { $in: user.completedEpisodes },
   })) throw new ApiError('Finish episode ' + (item.episodeNumber - 1) + ' first.', 403, 'PREVIOUS_EPISODE_REQUIRED');
-  return item.episodeNumber <= 5 || isVip(user) || user.unlocks.includes(item._id);
+  return isVip(user);
 }
 
 // Count only distinct guest grants, even with simultaneous requests.
@@ -65,7 +68,8 @@ exports.episodeAccess = async function episodeAccess(user, body, { id: dramaId }
   });
   const eligible = await Episode.distinct('episodeNumber', {
     dramaId, status: 'ready', hlsPath: { $type: 'string', $ne: '' },
-    episodeNumber: { $in: [1, ...completed.map(number => number + 1)] },
+    $or: [{ episodeNumber: { $gte: 1, $lte: freeEpisodes } }, { _id: { $in: user.unlocks } },
+      { episodeNumber: { $in: completed.map(number => number + 1) } }],
   });
   return eligible.sort((left, right) => left - right);
 };
@@ -89,8 +93,8 @@ exports.list = async function list(user) {
     ['invite', 'share'].includes(task.builtin) || social.validLink(task.url));
   return { products: social.catalogue(config, user), vipStartedAt: isVip(user) ? user.vipStartedAt ?? null : null,
     vipUntil: isVip(user) ? user.vipUntil : null,
-    purchaseCount: user.purchaseIds?.length || 0, userId: user.id, coins: user.coins, price, ads,
-    checkin: wallet.checkin, tasks: [...socialTasks, ...available], ...schedule,
+    purchaseCount: user.purchaseIds?.length || 0, userId: user.id, coins: user.coins, price, freeEpisodes, ads,
+    feedbackCoins: feedbackReward(user), checkin: wallet.checkin, tasks: [...socialTasks, ...available], ...schedule,
     unlocks: user.unlocks, watched: user.adReceipts.map(receipt => receipt.episodeId) };
 };
 

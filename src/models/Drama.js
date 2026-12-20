@@ -8,6 +8,7 @@ const dramaSchema = new mongoose.Schema(
     title: { type: String, required: true },
     synopsis: { type: String },
     coverUrl: { type: String },
+    featuredCoverUrl: String,
     categoryIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Category' }],
     tags: [{ type: String }],
     language: { type: String },

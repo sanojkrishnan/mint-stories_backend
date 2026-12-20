@@ -35,6 +35,60 @@ test('same-category continuation respects history and does not grant playback', 
   assert.equal((await request(app).get(url).set('Authorization', auth)).body.data, null);
 });
 
+// Filter by viewer before sampling and never fall back to watched titles.
+test('For You requires a playable opener and respects the entire viewer history', async () => {
+  const viewer = await User.create({ type: 'guest' });
+  const auth = 'Bearer ' + createAccessToken(viewer);
+  const path = '/api/v1/for-you';
+  for (const dramaId of await Drama.distinct('_id')) {
+    await WatchHistory.create({ userId: viewer.id, dramaId });
+  }
+  await request(app).get(path).expect(401);
+  for (const number of [1, 2]) {
+    const drama = await Drama.create({ title: 'Show ' + number, status: 'published' });
+    await Episode.create({ dramaId: drama.id, episodeNumber: number, status: 'ready', hlsPath: 'master.m3u8' });
+    if (number === 1) {
+      const result = await request(app).get(path).set('Authorization', auth).expect(200);
+      assert.equal(result.body.data._id, drama.id);
+      await WatchHistory.create({ userId: viewer.id, dramaId: drama.id });
+    }
+  }
+  assert.equal((await request(app).get(path).set('Authorization', auth).expect(200)).body.data, null);
+  assert.equal((await User.findById(viewer.id)).previews.length, 0);
+});
+
+// A cursor must cover the full catalogue even after every opener is in history.
+test('For You feed pages all published first episodes without granting a preview', async () => {
+  const path = '/api/v1/for-you/feed';
+  await request(app).get(path).expect(401);
+  const viewer = await User.create({ type: 'guest' });
+  const auth = 'Bearer ' + createAccessToken(viewer);
+  await request(app).get(path).query({ before: 'invalid' }).set('Authorization', auth).expect(400);
+  const dramas = await Drama.insertMany(Array.from({ length: 24 }, (_, i) => ({
+    title: 'Feed ' + i, status: i === 0 ? 'hidden' : 'published',
+  })));
+  await Episode.insertMany(dramas.map((drama, index) => ({
+    dramaId: drama.id, status: 'ready', episodeNumber: index === 1 ? 2 : 1, hlsPath: 'private/master.m3u8',
+  })));
+  const ids = await Drama.distinct('_id');
+  await WatchHistory.insertMany(ids.map(dramaId => ({ dramaId, userId: viewer.id })));
+  const seen = new Set();
+  let before;
+  do {
+    const result = await request(app).get(path).set('Authorization', auth).query({ before }).expect(200);
+    for (const item of result.body.data.items) {
+      assert.equal(item.firstEpisode.episodeNumber, 1);
+      assert.equal(item.firstEpisode.hlsPath, undefined);
+      assert.ok(!seen.has(item._id));
+      seen.add(item._id);
+    }
+    before = result.body.data.nextCursor;
+  } while (before);
+  assert.ok(!seen.has(dramas[0].id) && !seen.has(dramas[1].id));
+  for (const drama of dramas.slice(2)) assert.ok(seen.has(drama.id));
+  assert.equal((await User.findById(viewer.id)).previews.length, 0);
+});
+
 // Replacements and hidden content should never clutter the notification feed.
 test('first publication, release deduplication and visibility', async () => {
   const drama = await admin.create(Drama, { title: 'Fresh', status: 'draft' });

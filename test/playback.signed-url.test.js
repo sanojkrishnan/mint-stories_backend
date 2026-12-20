@@ -12,7 +12,7 @@ async function createTestContext() {
   const drama = await require('../src/models/Drama').create({ title: 'Test', status: 'published' });
   const viewer = await require('../src/models/User').create({ type: 'guest' });
   const auth = 'Bearer ' + require('../src/services/token.service').createAccessToken(viewer);
-  const episode = { dramaId: drama.id,
+  const episode = { dramaId: drama.id, episodeNumber: 1,
     _id: '000000000000000000000301',
     status: 'ready',
     hlsPath: 'episodes/000000000000000000000301/run-1/master.m3u8',

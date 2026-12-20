@@ -7,6 +7,19 @@ exports.nextDrama = async function nextDrama(request, response) {
   response.json({ success: true, data });
 };
 
+// Select across all categories for the current viewer.
+exports.forYou = async function forYou(request, response) {
+  const data = await getNextDrama(null, request.user._id);
+  response.json({ success: true, data });
+};
+
+// Return only metadata for scrolling, leaving access checks to playback.
+exports.feed = async function feed(request, response) {
+  const data = await getNextDrama.feed(request.user._id, request.validatedQuery.before);
+  response.set('Cache-Control', 'private, no-store');
+  response.json({ success: true, data });
+};
+
 // List new content still available to viewers.
 exports.list = async function list(request, response) {
   response.json({ success: true, data: await releases.list() });
