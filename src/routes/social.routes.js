@@ -15,6 +15,7 @@ function createSocialRoutes(userModel) {
   const router = express.Router();
   const authenticate = createAuthMiddleware({ userModel });
   router.get('/:episodeId/social', authenticate, params, controller.getSocialState);
+  router.post('/:episodeId/social/start', authenticate, params, controller.getSocialState);
   router.post('/:episodeId/share', authenticate, params, controller.recordShare);
   router.put('/:episodeId/like', authenticate, registered, params, controller.setLike);
   router.delete('/:episodeId/like', authenticate, registered, params, controller.setLike);

@@ -36,8 +36,8 @@ test('DELETE /api/v1/favorites/:dramaId removes a user-scoped favorite', async (
   assert.equal(response.status, 200);
   assert.equal(response.body.data.favorite, false);
   assert.equal(response.body.data.removed, true);
-  assert.equal(models.favorites.length, 1);
-  assert.equal(models.favorites[0].userId, '000000000000000000000002');
+  assert.ok(models.favorites[0].removedAt instanceof Date);
+  assert.equal(models.favorites[1].userId, '000000000000000000000002');
 });
 
 /** Verifies repeat deletion is idempotent and still requires authentication. */

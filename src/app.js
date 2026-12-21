@@ -77,7 +77,7 @@ function createApp(options = {}) {
   require('./middleware/security').installSecurity(app, environment);
   app.use(cors({ origin: environment.corsOrigins }));
   app.use(morgan(':method :safe-url :status :response-time ms - :res[content-length]'));
-  app.use(express.json({ limit: '100kb', inflate: false }));
+  app.use(express.json({ limit: require('./config/policy').jsonBodyLimit, inflate: false }));
   app.use('/api/v1/health', healthRoutes);
   app.use('/api/v1/auth', createAuthRoutes({ authService, userModel }));
   app.use('/api/v1', createCatalogueRoutes({ catalogueService }));

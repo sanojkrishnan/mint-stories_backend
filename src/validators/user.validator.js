@@ -1,3 +1,4 @@
+const { DEFAULT_PAGE_SIZE } = require('../config/policy');
 const Joi = require('joi');
 const { ApiError } = require('../middleware/errorHandler');
 
@@ -8,12 +9,12 @@ const profileUpdateBodySchema = Joi.object({
 const favoriteListQuerySchema = Joi.object({
   dramaId: Joi.string().hex().length(24),
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(100).default(DEFAULT_PAGE_SIZE),
 }).unknown(false);
 const historyListQuerySchema = Joi.object({
   dramaId: Joi.string().hex().length(24),
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(100).default(DEFAULT_PAGE_SIZE),
 }).unknown(false);
 const historyUpdateBodySchema = Joi.object({
   dramaId: Joi.string().pattern(/^[a-fA-F0-9]{24}$/).required(),

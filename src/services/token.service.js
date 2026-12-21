@@ -2,10 +2,8 @@ const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = requ
 const jwt = require('jsonwebtoken');
 const { environment } = require('../config/env');
 
-const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
-const REFRESH_TOKEN_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
-const OTP_CODE_LIFETIME_MS = 5 * 60 * 1000;
-const ADMIN_TOKEN_LIFETIME_SECONDS = 60 * 60;
+const { ACCESS_TOKEN_LIFETIME_SECONDS, REFRESH_TOKEN_LIFETIME_MS,
+  OTP_CODE_LIFETIME_MS, ADMIN_TOKEN_LIFETIME_SECONDS } = require('../config/policy');
 
 /** Signs an access token for a user for the configured 15-minute lifetime. */
 function createAccessToken(user) {

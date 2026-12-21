@@ -2,18 +2,8 @@ const { Task } = require('../models/RewardTask');
 const User = require('../models/User');
 const { ApiError } = require('../middleware/errorHandler');
 
-const payouts = [10, 10, 20, 20, 25, 30, 50];
-const definitions = [
-  ...payouts.map((coins, index) => ['day' + (index + 1), 'Daily check-in ' + (index + 1), coins, 'checkin']),
-  ['bonus', 'Watch a bonus ad', 30, 'ad'],
-  ['telegram', 'Join our Telegram channel', 30],
-  ['video', 'Watch rewarded videos', 20, 'ad'],
-  ['facebook', 'Follow Mint Stories on Facebook', 20],
-  ['youtube', 'Subscribe to Mint Stories on YouTube', 20],
-  ['instagram', 'Follow Mint Stories on Instagram', 20],
-  ['invite', 'Invite friends today', 500],
-  ['share', 'Share Mint Stories with friends', 30],
-];
+const providers = require('../config/providers');
+const { definitions, dailyVideos, streakDays } = require('../config/rewards');
 
 // Stable IDs keep claim history and edited amounts across releases.
 const defaults = definitions.map(([builtin, title, coins, kind = 'manual']) => ({
@@ -37,14 +27,14 @@ function streak(user, time = Date.now()) {
   const date = today(time);
   const claimed = user.checkinDate === date;
   const consecutive = user.checkinDate === today(time - 86400000);
-  const day = claimed ? user.checkinDay : consecutive ? user.checkinDay % 7 + 1 : 1;
+  const day = claimed ? user.checkinDay : consecutive ? user.checkinDay % streakDays + 1 : 1;
   return { date, claimed, day };
 }
 
 // Resolve public destinations from deployment settings without allowing task edits.
 function destination(key) {
   const name = ['invite', 'share'].includes(key) ? 'APP' : key.toUpperCase();
-  const value = process.env['REWARD_' + name + '_URL'];
+  const value = providers.rewardUrl(name);
   if (!value || !URL.canParse(value)) return;
   const url = new URL(value);
   if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
@@ -60,7 +50,7 @@ function walletTasks(user, tasks) {
       continue;
     }
     if (task.builtin === 'video') {
-      task.limit = 30;
+      task.limit = dailyVideos;
       task.count = user.rewardedVideos.length;
       if (task.count >= task.limit) continue;
     }
@@ -88,7 +78,7 @@ async function checkin(user) {
 async function rewardVideo(userId, transaction, coins) {
   await User.updateOne({
     _id: userId, type: 'registered', rewardedVideos: { $ne: transaction },
-    'rewardedVideos.29': { $exists: false },
+    ['rewardedVideos.' + (dailyVideos - 1)]: { $exists: false },
   }, { $push: { rewardedVideos: transaction }, $inc: { coins } });
 }
 

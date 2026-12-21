@@ -16,6 +16,12 @@ const environmentSchema = Joi.object({
     .valid("development", "test", "production")
     .default("development"),
   PORT: Joi.number().port().default(3000),
+  EPISODE_ADS: Joi.number().integer().valid(1, 2).default(1),
+  VIDEO_UPLOAD_MAX_MIB: Joi.number().integer().min(1).max(2048).default(2048),
+  MONGO_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(5000),
+  SMS_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(8000),
+  PUSH_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(10000),
+  AD_KEYS_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(5000),
   MONGODB_URI: Joi.string()
     .uri({ scheme: ["mongodb", "mongodb+srv"] })
     .default("mongodb://127.0.0.1:27017/mint_stories"),
@@ -87,6 +93,12 @@ module.exports = {
     trustedProxies: value.NODE_ENV === 'production'
       ? require('./production').productionSettings(value, corsOrigins) : [],
     port: value.PORT,
+    episodeAds: value.EPISODE_ADS,
+    maxVideoBytes: value.VIDEO_UPLOAD_MAX_MIB * 1024 * 1024,
+    mongoConnectTimeoutMs: value.MONGO_CONNECT_TIMEOUT_MS,
+    smsTimeoutMs: value.SMS_TIMEOUT_MS,
+    pushTimeoutMs: value.PUSH_TIMEOUT_MS,
+    adKeysTimeoutMs: value.AD_KEYS_TIMEOUT_MS,
     mongoUri: value.MONGODB_URI,
     corsOrigins,
     jwtAccessSecret: value.JWT_ACCESS_SECRET,

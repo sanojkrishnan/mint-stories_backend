@@ -17,11 +17,16 @@ test('quality follows one user and drama across episodes and temporary fallback'
   const app = createApp({ storageService: {
     // Return a manual playlist so nested segment signatures can be verified.
     async getObject(key) {
+      if (key.endsWith('master.m3u8')) {
+        return Readable.from([Buffer.from('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2500000\n720p/index.m3u8\n' +
+          '#EXT-X-STREAM-INF:BANDWIDTH=5000000\n1080p/index.m3u8\n')]);
+      }
       assert.ok(key.endsWith('1080p/index.m3u8'));
       return Readable.from([Buffer.from('#EXTM3U\n#EXTINF:4,\n00000.ts\n')]);
     },
   } });
-  const viewer = 'Bearer ' + createAccessToken(await User.create({ type: 'guest' }));
+  const member = await User.create({ type: 'registered', vipUntil: new Date(Date.now() + 120000) });
+  const viewer = 'Bearer ' + createAccessToken(member);
   const other = 'Bearer ' + createAccessToken(await User.create({ type: 'guest' }));
   const drama = await Drama.create({ title: 'Series', status: 'published' });
   const separate = await Drama.create({ title: 'Other', status: 'published' });
@@ -52,6 +57,20 @@ test('quality follows one user and drama across episodes and temporary fallback'
   assert.deepEqual(initial.qualities, ['144p', '240p', '360p', '480p', '540p', '720p', '1080p']);
   const url = path(first) + '/quality';
   await request(app).put(url).send({ quality: '144p' }).expect(401);
+  await request(app).put(url).set('Authorization', other).send({ quality: '1080p' }).expect(403);
+  const standard = new URL((await play(first, other)).url);
+  const standardList = await request(app).get(standard.pathname + standard.search).expect(200);
+  assert.match(standardList.text, /720p/);
+  assert.doesNotMatch(standardList.text, /1080p|5000000/);
+  await request(app).get(standard.pathname + standard.search + '&vip=1').expect(403);
+  const premium = new URL(initial.url);
+  assert.ok(Number(premium.searchParams.get('expires')) <= Math.ceil(member.vipUntil.getTime() / 1000));
+  const premiumList = await request(app).get(premium.pathname + premium.search).expect(200);
+  assert.match(premiumList.text, /1080p/);
+  const child = new URL(premiumList.text.trim().split('\n').at(-1));
+  await request(app).get(child.pathname + child.search).expect(200);
+  child.searchParams.delete('vip');
+  await request(app).get(child.pathname + child.search).expect(403);
   await request(app).put(url).set('Authorization', viewer).send({ quality: '8K' }).expect(400);
   await request(app).put(url).set('Authorization', viewer).send({ quality: '1080p' }).expect(200);
   const renewed = await play(first, viewer, initial.playbackId);
@@ -68,6 +87,11 @@ test('quality follows one user and drama across episodes and temporary fallback'
   assert.equal(fallback.preferred, '1080p');
   await request(app).put(path(older) + '/quality').set('Authorization', viewer).send({ quality: '144p' }).expect(400);
   assert.equal((await play(first)).quality, '1080p');
+  await User.updateOne({ _id: member.id }, { $set: { vipUntil: new Date(0) } });
+  const expired = await play(first);
+  assert.equal(expired.preferred, '1080p');
+  assert.equal(expired.quality, 'auto');
+  await request(app).put(url).set('Authorization', viewer).send({ quality: '1080p' }).expect(403);
   await request(app).put(url).set('Authorization', viewer).send({ quality: 'auto' }).expect(200);
   assert.equal((await play(second)).quality, 'auto');
 });

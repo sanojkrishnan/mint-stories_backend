@@ -1,3 +1,4 @@
+const { signupCoins } = require('../config/rewards');
 const offers = require('./offerHistory.service');
 const verifyGoogle = require('./google.service');
 const User = require('../models/User');
@@ -193,7 +194,7 @@ function createAuthService({
       }
       const registration = {
         ...contact, ...identity, displayName: name, type: 'registered',
-        returningViewer, coins: returningViewer ? 0 : 100, registeredAt: clock(),
+        returningViewer, coins: returningViewer ? 0 : signupCoins, registeredAt: clock(),
         passwordHash: await passwords.hashPassword(password), sessionVersion: 1,
       };
       if (authenticatedUser) {

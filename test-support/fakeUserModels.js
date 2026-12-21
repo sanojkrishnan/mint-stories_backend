@@ -25,6 +25,7 @@ function createFakeUserModels(users = [], favorites = [], watchHistory = []) {
   /** Checks whether a fake user-owned record matches a query. */
   function recordMatches(record, filter) {
     for (const [field, value] of Object.entries(filter)) {
+      if (value === null && record[field] == null) continue;
       if (String(record[field]) !== String(value)) {
         return false;
       }
@@ -111,13 +112,16 @@ function createFakeUserModels(users = [], favorites = [], watchHistory = []) {
       return count;
     },
     /** Inserts one fake favorite unless the compound key already exists. */
-    async updateOne(filter, update) {
+    async updateOne(filter, update, options = {}) {
       for (const favorite of favorites) {
         if (recordMatches(favorite, filter)) {
-          return { matchedCount: 1, upsertedCount: 0 };
+          Object.assign(favorite, update.$set);
+          if (update.$unset?.removedAt) delete favorite.removedAt;
+          return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
         }
       }
 
+      if (!options.upsert) return { modifiedCount: 0 };
       const favorite = { _id: String(nextRecordId), ...update.$setOnInsert };
       nextRecordId += 1;
       favorites.push(favorite);

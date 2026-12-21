@@ -1,13 +1,14 @@
+const { DEFAULT_PAGE_SIZE } = require('../config/policy');
 const Joi = require('joi');
 const { ApiError } = require('../middleware/errorHandler');
 
 const paginationFields = {
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(50).default(20),
+  limit: Joi.number().integer().min(1).max(50).default(DEFAULT_PAGE_SIZE),
 };
 
 const homeQuerySchema = Joi.object({
-  limit: Joi.number().integer().min(1).max(50).default(20),
+  limit: Joi.number().integer().min(1).max(50).default(DEFAULT_PAGE_SIZE),
 }).unknown(false);
 const categoryListQuerySchema = Joi.object({ ...paginationFields }).unknown(false);
 const episodeListQuerySchema = Joi.object({

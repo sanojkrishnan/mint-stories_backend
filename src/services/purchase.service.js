@@ -3,17 +3,10 @@ const { recordReceipt } = require('./storeReceipt.service');
 const User = require('../models/User');
 const { ApiError } = require('../middleware/errorHandler');
 
-const products = [
-  { id: 'mint_coins_100', coins: 100, price: 100 },
-  { id: 'mint_coins_500', coins: 500, price: 500 },
-  { id: 'mint_vip_weekly', title: 'Weekly', days: 7, price: 600 },
-  { id: 'mint_vip_monthly', title: 'Monthly', days: 30, price: 1200 },
-  { id: 'mint_vip_yearly', title: 'Yearly', days: 365, price: 10100 },
-];
-
-const week = 7 * 86400000;
-const weekly = products.find(product => product.id === 'mint_vip_weekly');
-const welcome = { ...weekly, id: 'mint_vip_weekly_welcome', price: 399 };
+const { environment } = require('../config/env');
+const providers = require('../config/providers');
+const { products, week, weekly, welcome } = require('../config/rewards');
+const { purchaseClockSkewMs } = require('../config/policy');
 
 // Keep the regular price available for display and automatic expiry.
 function productsFor(user, now = Date.now()) {
@@ -33,7 +26,7 @@ function isVip(user) {
 
 // Only authenticated store events can grant the fixed server-side catalogue.
 async function receivePurchase(header, event) {
-  const secret = process.env.REVENUECAT_WEBHOOK_SECRET;
+  const secret = providers.purchaseSecret;
   const expected = Buffer.from('Bearer ' + secret);
   const actual = Buffer.from(header || '');
   if (!secret || expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
@@ -41,13 +34,13 @@ async function receivePurchase(header, event) {
   }
   if (event?.type !== 'NON_RENEWING_PURCHASE') return;
   const product = [...products, welcome].find(item => item.id === event.product_id);
-  const sandbox = process.env.NODE_ENV !== 'production' && event.environment === 'SANDBOX';
+  const sandbox = environment.nodeEnv !== 'production' && event.environment === 'SANDBOX';
   if (!product || (!sandbox && event.environment !== 'PRODUCTION') ||
       !['APP_STORE', 'PLAY_STORE'].includes(event.store) ||
       typeof event.app_user_id !== 'string' || !/^[a-f0-9]{24}$/.test(event.app_user_id) ||
       typeof event.transaction_id !== 'string' || !event.transaction_id ||
       !Number.isSafeInteger(event.purchased_at_ms) || event.purchased_at_ms <= 0 ||
-      event.purchased_at_ms > Date.now() + 300000) {
+      event.purchased_at_ms > Date.now() + purchaseClockSkewMs) {
     throw new ApiError('Invalid purchase.', 400);
   }
   const transaction = event.store + ':' + event.transaction_id;

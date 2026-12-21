@@ -1,4 +1,7 @@
-﻿const Episode = require('../models/Episode');
+﻿const { seriesEngagement } = require('./seriesEngagement.service');
+const { createUserService } = require('./user.service');
+const { addFavorite } = createUserService();
+const Episode = require('../models/Episode');
 const Drama = require('../models/Drama');
 const Favorite = require('../models/Favorite');
 const { EpisodeLike, EpisodeComment, EpisodeShare } = require('../models/EpisodeSocial');
@@ -13,15 +16,17 @@ async function getPublishedDrama(episodeId) {
 }
 
 // Load public counts and viewer-specific selections.
-async function getSocialState(episodeId, user) {
+async function getSocialState(episodeId, user, started = false) {
   const drama = await getPublishedDrama(episodeId);
-  const [liked, likeCount, commentCount, favorite] = await Promise.all([
+  if (started && user.type === 'registered') await addFavorite(user._id, drama._id, true);
+  const [counts, liked, likeCount, commentCount, favorite] = await Promise.all([
+    seriesEngagement(drama._id),
     EpisodeLike.exists({ episodeId, userId: user._id }),
     EpisodeLike.countDocuments({ episodeId }),
     EpisodeComment.countDocuments({ episodeId }),
-    Favorite.exists({ userId: user._id, dramaId: drama._id }),
+    Favorite.exists({ userId: user._id, dramaId: drama._id, removedAt: null }),
   ]);
-  return { title: drama.title, liked: !!liked, likeCount, commentCount,
+  return { ...counts, title: drama.title, liked: !!liked, likeCount, commentCount,
     favorite: !!favorite, guest: user.type === 'guest' };
 }
 

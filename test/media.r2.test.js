@@ -62,7 +62,10 @@ test('play all seven portrait renditions after the workspace has been removed', 
     assert.ok(bright.length > 25, quality + ' should show the watermark at center left');
     assert.ok(pixels.subarray(0, 180 * 100).every(level => level < 65));
   }
-  const viewer = 'Bearer ' + createAccessToken(await User.create({ type: 'guest' }));
+  const guest = 'Bearer ' + createAccessToken(await User.create({ type: 'guest' }));
+  const viewer = 'Bearer ' + createAccessToken(await User.create({
+    type: 'registered', vipUntil: new Date(Date.now() + 60000),
+  }));
   const endpoint = '/api/v1/episodes/' + episode.id;
 
   // Request signed assets from the local API without disclosing the signature.
@@ -71,6 +74,9 @@ test('play all seven portrait renditions after the workspace has been removed', 
     return request(app).get(url.pathname + url.search).expect(200);
   }
 
+  const denied = await request(app).put(endpoint + '/quality').set('Authorization', guest)
+    .send({ quality: '1080p' }).expect(403);
+  assert.equal(denied.body.code, 'VIP_REQUIRED');
   for (const quality of [...qualities, 'auto']) {
     await request(app).put(endpoint + '/quality').set('Authorization', viewer).send({ quality }).expect(200);
     const grant = await request(app).get(endpoint + '/play').set('Authorization', viewer).expect(200);

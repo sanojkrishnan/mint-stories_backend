@@ -19,6 +19,7 @@ const streamParamsSchema = Joi.object({
   asset: Joi.alternatives().try(Joi.string(), Joi.array().items(Joi.string())).required(),
 }).unknown(false);
 const signatureQuerySchema = Joi.object({
+  vip: Joi.string().valid('1'),
   expires: Joi.number().integer().positive().required(),
   signature: Joi.string().pattern(/^[A-Za-z0-9_-]{43}$/).required(),
 }).unknown(false);

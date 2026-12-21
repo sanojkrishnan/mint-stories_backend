@@ -1,4 +1,5 @@
 const express = require('express');
+const { DEFAULT_PAGE_SIZE } = require('../config/policy');
 const Joi = require('joi');
 const { createAdminAuthMiddleware } = require('../middleware/adminAuth.middleware');
 const { validateQuery } = require('../validators/catalogue.validator');
@@ -9,7 +10,7 @@ const day = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/);
 const id = Joi.string().hex().length(24);
 const query = Joi.object({
   from: day, to: day, page: Joi.number().integer().min(1).max(1000000).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(100).default(DEFAULT_PAGE_SIZE),
 }).and('from', 'to');
 const entry = Joi.object({
   day: day.required(), episodeId: id.allow(null).required(),

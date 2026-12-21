@@ -1,8 +1,9 @@
 const mongoose = require('mongoose');
 
+const { socialCoins, socialLimit } = require('../config/rewards');
 const queue = new mongoose.Schema({
-  coins: { type: Number, default: 4 },
-  limit: { type: Number, default: 8 },
+  coins: { type: Number, default: socialCoins },
+  limit: { type: Number, default: socialLimit },
 }, { _id: false });
 
 const settings = new mongoose.Schema({

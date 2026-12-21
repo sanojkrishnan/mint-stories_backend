@@ -1,9 +1,10 @@
+const { requestWindowMs, requestLimits } = require('../config/policy');
 const { rateLimit } = require('express-rate-limit');
 
 // Apply a per-client budget before expensive account and credential operations.
 function requestLimit(limit) {
   return rateLimit({
-    limit, windowMs: 600000, standardHeaders: 'draft-7', legacyHeaders: false,
+    limit, windowMs: requestWindowMs, standardHeaders: 'draft-7', legacyHeaders: false,
     message: { success: false, code: 'RATE_LIMIT', message: 'Too many requests. Try again later.' },
   });
 }
@@ -20,7 +21,7 @@ function installSecurity(app, environment) {
     }
     next();
   });
-  if (production) app.use('/api/v1', requestLimit(1200));
+  if (production) app.use('/api/v1', requestLimit(requestLimits.api));
 }
 
 module.exports = { requestLimit, installSecurity };

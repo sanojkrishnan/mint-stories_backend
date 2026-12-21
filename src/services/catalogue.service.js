@@ -8,8 +8,7 @@ const { ApiError } = require('../middleware/errorHandler');
 
 const { releaseFilter } = require('./catalogueWindows.service');
 const newestFirst = { latestReleaseAt: -1, _id: -1 };
-const trendingLimit = 50;
-const DEFAULT_PAGE_SIZE = 20;
+const { trendingLimit, DEFAULT_PAGE_SIZE } = require('../config/policy');
 
 /** Creates read-only catalogue operations using injectable Mongoose models. */
 function createCatalogueService({

@@ -4,6 +4,7 @@ const { ApiError } = require('../middleware/errorHandler');
 const { today } = require('./builtinRewards.service');
 const { products, welcome, productsFor } = require('./purchase.service');
 
+const { socialCooldownMs } = require('../config/rewards');
 const queues = ['video', 'follow'];
 
 // Resolve defaults without needing seed data.
@@ -57,7 +58,7 @@ async function completeLink(user, taskId, queue) {
     [key + '.next']: user.social?.[queue]?.next ?? null,
   }, {
     $inc: { coins: task.coins }, $addToSet: { completedTasks: taskId },
-    $set: { [key]: { day: today(now), count: task.count + 1, next: new Date(now + 120000) } },
+    $set: { [key]: { day: today(now), count: task.count + 1, next: new Date(now + socialCooldownMs) } },
   });
   if (!result.modifiedCount) throw new ApiError('Task already completed.', 409);
   return { coins: task.coins };

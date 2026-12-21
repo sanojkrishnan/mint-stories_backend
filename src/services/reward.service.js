@@ -14,9 +14,20 @@ exports.checkin = async function checkin(user) {
   return builtin.checkin(user);
 };
 
-const price = 20;
-const freeEpisodes = 10;
-const ads = process.env.EPISODE_ADS === '2' ? 2 : 1;
+const { environment } = require('../config/env');
+const { price, freeEpisodes, guestPreviews } = require('../config/rewards');
+const ads = environment.episodeAds;
+
+// Preserve eligibility for viewers who finished episodes before starts were recorded.
+function startedIds(user) {
+  return [...(user.startedEpisodes ?? []), ...user.completedEpisodes];
+}
+
+// Record only successful playback grants that affect the next episode.
+exports.recordStart = async function recordStart(user, episode) {
+  if (episode.episodeNumber < freeEpisodes || user.startedEpisodes?.includes(episode._id)) return;
+  await User.updateOne({ _id: user._id }, { $addToSet: { startedEpisodes: episode._id } });
+};
 
 // Check publication before consuming a preview or applying a payment.
 async function checkEpisode(user, episodeId, episode) {
@@ -27,8 +38,8 @@ async function checkEpisode(user, episodeId, episode) {
   }
   if (item.episodeNumber <= freeEpisodes || user.unlocks.includes(item._id)) return true;
   if (!await Episode.exists({
-    dramaId: item.dramaId, episodeNumber: item.episodeNumber - 1, _id: { $in: user.completedEpisodes },
-  })) throw new ApiError('Finish episode ' + (item.episodeNumber - 1) + ' first.', 403, 'PREVIOUS_EPISODE_REQUIRED');
+    dramaId: item.dramaId, episodeNumber: item.episodeNumber - 1, _id: { $in: startedIds(user) },
+  })) throw new ApiError('Start episode ' + (item.episodeNumber - 1) + ' first.', 403, 'PREVIOUS_EPISODE_REQUIRED');
   return isVip(user);
 }
 
@@ -38,7 +49,7 @@ exports.authorizePlayback = async function authorizePlayback(user, episode) {
   if (user.type === 'guest') {
     const result = await User.updateOne({
       _id: user._id, type: 'guest', returningViewer: { $ne: true },
-      $or: [{ previews: episode._id }, { 'previews.9': { $exists: false } }],
+      $or: [{ previews: episode._id }, { ['previews.' + (guestPreviews - 1)]: { $exists: false } }],
     }, { $addToSet: { previews: episode._id } });
     if (!result.matchedCount) throw new ApiError('Sign in to continue watching.', 403, 'GUEST_LIMIT');
   } else if (!included) {
@@ -48,30 +59,35 @@ exports.authorizePlayback = async function authorizePlayback(user, episode) {
 
 // Charge once and grant permanent playback in the same atomic write.
 exports.unlock = async function unlock(user, { episodeId }) {
-  if (await checkEpisode(user, episodeId)) return { unlocked: true };
+  if (await checkEpisode(user, episodeId)) return { unlocked: true, coinsSpent: 0 };
   const result = await User.updateOne({
     _id: user._id, type: 'registered', coins: { $gte: price }, unlocks: { $ne: episodeId },
   }, { $inc: { coins: -price }, $addToSet: { unlocks: episodeId } });
   if (!result.matchedCount && !await User.exists({ _id: user._id, unlocks: episodeId })) {
     throw new ApiError('Earn more Mint Coins or watch an ad.', 409, 'LOW_BALANCE');
   }
-  return { unlocked: true };
+  return { unlocked: true, coinsSpent: result.modifiedCount ? price : 0 };
 };
 
 // Return only selectable numbers without charging coins or consuming guest previews.
-exports.episodeAccess = async function episodeAccess(user, body, { id: dramaId }) {
+exports.episodeAccess = async function episodeAccess(user, { id: dramaId }) {
   if (!await Drama.exists({ _id: dramaId, status: 'published' })) {
     throw new ApiError('Drama was not found.', 404, 'DRAMA_NOT_FOUND');
   }
-  const completed = await Episode.distinct('episodeNumber', {
-    dramaId, _id: { $in: user.completedEpisodes },
+  const started = await Episode.distinct('episodeNumber', {
+    dramaId, _id: { $in: startedIds(user) },
   });
-  const eligible = await Episode.distinct('episodeNumber', {
+  const episodes = await Episode.find({
     dramaId, status: 'ready', hlsPath: { $type: 'string', $ne: '' },
     $or: [{ episodeNumber: { $gte: 1, $lte: freeEpisodes } }, { _id: { $in: user.unlocks } },
-      { episodeNumber: { $in: completed.map(number => number + 1) } }],
-  });
-  return eligible.sort((left, right) => left - right);
+      { episodeNumber: { $in: started.map(number => number + 1) } }],
+  }).select('episodeNumber').sort({ episodeNumber: 1 }).lean();
+  const eligible = episodes.map(item => item.episodeNumber);
+  const requiresUnlock = user.type === 'registered' && !isVip(user)
+    ? episodes.filter(item => item.episodeNumber > freeEpisodes && !user.unlocks.includes(item._id))
+      .map(item => item.episodeNumber)
+    : [];
+  return { eligible, requiresUnlock };
 };
 
 // Let guests preview only the available passes before signing in.

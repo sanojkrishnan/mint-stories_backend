@@ -16,15 +16,16 @@ const { createAuthService } = require('../services/auth.service');
 /** Creates auth routes with injectable service and user-model dependencies. */
 function createAuthRoutes({ authService = createAuthService(), userModel = User } = {}) {
   const router = express.Router();
+  const { requestWindowMs, requestLimits } = require('../config/policy');
   const { requestLimit } = require('../middleware/security');
   const controller = createAuthController(authService);
 
-  router.post('/guest', requestLimit(20), validateBody(guestBodySchema), controller.createGuest);
-  router.post('/refresh', requestLimit(100), validateBody(refreshBodySchema), controller.refresh);
+  router.post('/guest', requestLimit(requestLimits.guest), validateBody(guestBodySchema), controller.createGuest);
+  router.post('/refresh', requestLimit(requestLimits.refresh), validateBody(refreshBodySchema), controller.refresh);
   router.post('/logout', validateBody(refreshBodySchema), controller.logout);
-  const limit = require('express-rate-limit').rateLimit({ windowMs: 600000, limit: 10 });
+  const limit = require('express-rate-limit').rateLimit({ windowMs: requestWindowMs, limit: requestLimits.signIn });
   const passwordLimit = require('express-rate-limit').rateLimit({
-    windowMs: 600000, limit: 10,
+    windowMs: requestWindowMs, limit: requestLimits.password,
     message: { success: false, code: 'RATE_LIMIT', message: 'Too many attempts. Try again in ten minutes.' },
   });
   router.post('/password/request', limit, validateBody(passwordBodies.request), controller.password('request'));
@@ -34,10 +35,10 @@ function createAuthRoutes({ authService = createAuthService(), userModel = User 
     passwordLimit, validateBody(passwordBodies.change), controller.password('change'));
   router.post('/google', limit, validateBody(require('../validators/auth.validator').googleBody), controller.google);
   router.post('/otp/request', limit, validateBody(otpRequestBodySchema), controller.requestOtp);
-  router.post('/otp/confirm', requestLimit(30), validateBody(otpConfirmBodySchema), controller.confirmOtp);
+  router.post('/otp/confirm', requestLimit(requestLimits.otpVerify), validateBody(otpConfirmBodySchema), controller.confirmOtp);
   const optionalAuth = createAuthMiddleware({ userModel, optional: true });
   router.post(
-    '/otp/verify', requestLimit(30),
+    '/otp/verify', requestLimit(requestLimits.otpVerify),
     validateBody(otpVerifyBodySchema),
     optionalAuth,
     controller.verifyOtp,

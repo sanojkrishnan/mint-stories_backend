@@ -1,4 +1,5 @@
 const express = require('express');
+const { DEFAULT_PAGE_SIZE } = require('../config/policy');
 const Joi = require('joi');
 const { createAdminAuthMiddleware } = require('../middleware/adminAuth.middleware');
 const { validateQuery, validateParams, dramaIdParamsSchema } = require('../validators/catalogue.validator');
@@ -9,7 +10,7 @@ const query = Joi.object({
   from: date,
   to: date,
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(100).default(DEFAULT_PAGE_SIZE),
 }).and('from', 'to');
 
 // Protect all reports with the separate admin token and current role.

@@ -9,6 +9,12 @@ exports.purchase = async function purchase(request, response) {
 const service = require('../services/reward.service');
 const verifyAd = require('../services/adVerification.service');
 
+// Preserve the number array for older clients while exposing pending payments.
+exports.episodeAccess = async function episodeAccess(request, response) {
+  const { eligible, requiresUnlock } = await service.episodeAccess(request.user, request.validatedParams);
+  response.json({ success: true, data: eligible, requiresUnlock });
+};
+
 // Dispatch a validated wallet or administration operation.
 exports.handle = function handle(operation) {
   // Wrap results in the common API envelope.

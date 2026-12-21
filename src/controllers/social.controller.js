@@ -2,7 +2,7 @@
 
 // Return the player's initial state.
 async function getSocialState(request, response) {
-  const data = await social.getSocialState(request.validatedParams.episodeId, request.user);
+  const data = await social.getSocialState(request.validatedParams.episodeId, request.user, request.method === 'POST');
   response.json({ success: true, data });
 }
 

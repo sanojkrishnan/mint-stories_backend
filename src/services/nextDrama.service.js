@@ -14,21 +14,35 @@ const opener = { $lookup: {
 const playable = { $match: { 'first.0': { $exists: true } } };
 const card = { title: 1, coverUrl: 1, synopsis: 1, totalEpisodes: 1 };
 
-// Choose a new series without starting playback or spending a preview.
+// Rank alternatives without excluding viewers who have browsed the entire catalogue.
+async function continueAfterFinale(current, userId) {
+  const [next] = await Drama.aggregate([
+    { $match: { status: 'published', _id: { $ne: current._id } } },
+    { $lookup: {
+      from: WatchHistory.collection.name, localField: '_id', foreignField: 'dramaId', as: 'history',
+      pipeline: [{ $match: { userId: new Types.ObjectId(userId) } }, { $project: { updatedAt: 1 } }],
+    } },
+    { $set: {
+      seen: { $size: '$history' },
+      matching: { $gt: [{ $size: { $setIntersection: [
+        { $ifNull: ['$categoryIds', []] }, Array.from(current.categoryIds),
+      ] } }, 0] },
+    } },
+    { $sort: { seen: 1, matching: -1, 'history.updatedAt': 1, latestReleaseAt: -1, _id: -1 } },
+    opener, playable, { $limit: 1 }, { $project: card },
+  ]);
+  return next || null;
+}
+
+// Keep For You discovery limited to unseen titles.
 async function getNextDrama(dramaId, userId, includeEpisode = false) {
   const current = dramaId && await Drama.findOne({ _id: dramaId, status: 'published' }).select('categoryIds');
-  if (dramaId && !current?.categoryIds.length) return null;
+  if (dramaId) return current ? continueAfterFinale(current, userId) : null;
   const seen = await WatchHistory.distinct('dramaId', { userId });
   const filter = { _id: { $nin: seen }, status: 'published' };
-  if (current) {
-    seen.push(current._id);
-    filter.categoryIds = { $in: current.categoryIds };
-  }
   const [next] = await Drama.aggregate([
     { $match: filter },
-    ...(current ? [{ $sort: { latestReleaseAt: -1, _id: -1 } }] : []),
-    opener, playable,
-    current ? { $limit: 1 } : { $sample: { size: 1 } },
+    opener, playable, { $sample: { size: 1 } },
     { $project: includeEpisode ? withEpisode : card },
   ]);
   return next || null;

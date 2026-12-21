@@ -12,7 +12,7 @@ const releases = require('../src/services/release.service');
 const admin = require('../src/services/admin.service').createAdminService();
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
-// Only unseen published series with a playable opener qualify.
+// Exhausting a category or the entire unseen catalogue must not stop continuation.
 test('same-category continuation respects history and does not grant playback', async () => {
   const user = await User.create({ type: 'guest' });
   const auth = 'Bearer ' + createAccessToken(user);
@@ -32,6 +32,14 @@ test('same-category continuation respects history and does not grant playback', 
   assert.equal(response.body.data._id, target.id);
   assert.equal((await User.findById(user.id)).previews.length, 0);
   await WatchHistory.create({ userId: user.id, dramaId: target.id });
+  assert.equal((await request(app).get(url).set('Authorization', auth)).body.data._id, other.id);
+  await WatchHistory.create({ userId: user.id, dramaId: other.id });
+  assert.equal((await request(app).get(url).set('Authorization', auth)).body.data._id, target.id);
+  const older = await Drama.create({ ...common, title: 'Earlier visit' });
+  await Episode.create({ dramaId: older.id, episodeNumber: 1, status: 'ready', hlsPath: 'master.m3u8' });
+  await WatchHistory.create({ userId: user.id, dramaId: older.id, updatedAt: new Date(1000) });
+  assert.equal((await request(app).get(url).set('Authorization', auth)).body.data._id, older.id);
+  await Episode.deleteMany({ dramaId: { $in: [older.id, target.id, other.id] } });
   assert.equal((await request(app).get(url).set('Authorization', auth)).body.data, null);
 });
 
@@ -130,6 +138,39 @@ test('device opt-in sends one notification per published series', { timeout: 100
   assert.equal(batches.length, 1);
   assert.equal(batches[0][0].to, token);
   assert.equal(batches[0][0].data.dramaId, drama.id);
+  assert.equal(batches[0][0].data.releaseId, String((await releases.list())[0].id));
   await request(app).put(path).set('Authorization', auth).send({ token, enabled: false }).expect(200);
   assert.equal(await require('../src/models/Release').PushDevice.countDocuments({ token }), 0);
+});
+
+// Read receipts and bulk dismissal are private to the viewer and survive reopening the inbox.
+test('unread releases paginate, open once and clear only through the displayed snapshot', async () => {
+  const { Release } = require('../src/models/Release');
+  const viewer = await User.create({ type: 'guest' });
+  const second = await User.create({ type: 'guest' });
+  const auth = 'Bearer ' + createAccessToken(viewer);
+  const path = '/api/v1/me/notifications';
+  const drama = await Drama.create({ title: 'Visible', status: 'published' });
+  const hidden = await Drama.create({ title: 'Hidden', status: 'draft' });
+  await Release.insertMany(Array.from({ length: 33 }, (_, i) => ({
+    source: 'alert:' + i, dramaId: i === 32 ? hidden.id : drama.id,
+  })));
+  // Read one page without changing any receipts.
+  async function page(before, token = auth) {
+    return (await request(app).get(path).set('Authorization', token).query({ before }).expect(200)).body.data;
+  }
+  await request(app).get(path).expect(401);
+  await request(app).put(path + '/clear').set('Authorization', auth).send({ releaseId: 'bad' }).expect(400);
+  const first = await page();
+  assert.equal(first.items.length, 30);
+  assert.ok(first.items.every(item => item.title === 'Visible'));
+  assert.equal((await page(first.nextCursor)).items.length, 2);
+  for (let i = 0; i < 2; i++) {
+    await request(app).put(path + '/open').set('Authorization', auth).send({ releaseId: first.items[1].id }).expect(200);
+  }
+  assert.ok(!(await page()).items.some(item => item.id === first.items[1].id));
+  const later = await Release.create({ source: 'alert:new', dramaId: drama.id });
+  await request(app).put(path + '/clear').set('Authorization', auth).send({ releaseId: first.items[0].id }).expect(200);
+  assert.deepEqual((await page()).items.map(item => item.id), [later.id]);
+  assert.equal((await page(undefined, 'Bearer ' + createAccessToken(second))).items.length, 30);
 });

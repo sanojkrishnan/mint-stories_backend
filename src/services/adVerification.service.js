@@ -1,3 +1,5 @@
+const { environment } = require('../config/env');
+const providers = require('../config/providers');
 const { verify } = require('node:crypto');
 const { ApiError } = require('../middleware/errorHandler');
 let keys = [];
@@ -8,13 +10,13 @@ module.exports = async function verifyAd(url) {
   const invalid = new ApiError('Invalid reward.', 403, 'INVALID_REWARD');
   const raw = url.slice(url.indexOf('?') + 1);
   const match = /^(.+)&signature=([\w-]+={0,2})&key_id=(\d+)$/.exec(raw);
-  if (!match || !process.env.ADMOB_UNIT_ID) throw invalid;
+  if (!match || !providers.adUnitIds) throw invalid;
   if (Date.now() >= expires) {
-    const response = await fetch('https://www.gstatic.com/admob/reward/verifier-keys.json',
-      { signal: AbortSignal.timeout(5000) });
+    const response = await fetch(providers.adKeysUrl,
+      { signal: AbortSignal.timeout(environment.adKeysTimeoutMs) });
     if (!response.ok) throw new ApiError('Verification unavailable.', 503);
     keys = (await response.json()).keys;
-    expires = Date.now() + 3600000;
+    expires = Date.now() + providers.adKeysCacheMs;
   }
   const key = keys.find(item => String(item.keyId) === match[3]);
   if (!key || !verify('sha256', Buffer.from(match[1]), key.pem, Buffer.from(match[2], 'base64url'))) {
@@ -31,6 +33,6 @@ module.exports = async function verifyAd(url) {
     if (!timestamp || new Date(milliseconds).toJSON()?.slice(0, 10) !== target[2]) throw invalid;
   }
   if (!target || !/^[a-f0-9]{24}$/.test(userId) || !transaction ||
-      !query.get('ad_unit') || !process.env.ADMOB_UNIT_ID.split(',').some(unit => unit.trim().split('/').at(-1) === query.get('ad_unit'))) throw invalid;
+      !query.get('ad_unit') || !providers.adUnitIds.split(',').some(unit => unit.trim().split('/').at(-1) === query.get('ad_unit'))) throw invalid;
   return { userId, transaction, kind: target[1], id: target[2] };
 };

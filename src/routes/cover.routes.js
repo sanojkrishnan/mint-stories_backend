@@ -5,9 +5,10 @@ const { createAdminAuthMiddleware } = require('../middleware/adminAuth.middlewar
 const { idParamsSchema, validateAdminParams } = require('../validators/admin.validator');
 const { createCoverController } = require('../controllers/cover.controller');
 
+const { coverMaxMiB } = require('../config/policy');
 const parseCover = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 },
+  limits: { fileSize: coverMaxMiB * 1024 * 1024, files: 1, fields: 0 },
 }).single('cover');
 
 // Accept one bounded multipart file after authentication.
@@ -15,7 +16,7 @@ function receiveCover(request, response, next) {
   // Map malformed and oversized inputs to the API error envelope.
   function finishUpload(error) {
     if (error?.code === 'LIMIT_FILE_SIZE') {
-      return next(new ApiError('Choose an image up to 5 MiB.', 413, 'COVER_TOO_LARGE'));
+      return next(new ApiError('Choose an image up to ' + coverMaxMiB + ' MiB.', 413, 'COVER_TOO_LARGE'));
     }
     if (error || !request.file) {
       return next(new ApiError('Send one image in the cover field.', 400, 'INVALID_COVER_UPLOAD'));

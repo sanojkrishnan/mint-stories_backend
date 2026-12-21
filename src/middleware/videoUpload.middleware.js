@@ -5,7 +5,8 @@ const { randomUUID } = require('node:crypto');
 const multer = require('multer');
 const { ApiError } = require('./errorHandler');
 
-const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
+const { environment } = require('../config/env');
+const MAX_VIDEO_BYTES = environment.maxVideoBytes;
 
 /** Creates a Multer middleware that accepts one video into a unique temp directory. */
 function createVideoUploadMiddleware() {
@@ -49,7 +50,7 @@ function createVideoUploadMiddleware() {
           return;
         }
         if (error.code === 'LIMIT_FILE_SIZE') {
-          next(new ApiError('Video exceeds the 2 GB upload limit.', 413, 'UPLOAD_TOO_LARGE'));
+          next(new ApiError('Video exceeds the ' + MAX_VIDEO_BYTES / (1024 * 1024) + ' MiB upload limit.', 413, 'UPLOAD_TOO_LARGE'));
           return;
         }
         next(new ApiError('Video upload is invalid.', 400, 'INVALID_UPLOAD'));

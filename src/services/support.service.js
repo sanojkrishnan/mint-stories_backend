@@ -1,5 +1,5 @@
 const User = require('../models/User');
-const feedbackCoins = 20;
+const { feedbackCoins } = require('../config/rewards');
 
 // Keep the private feedback reward independent of editable tasks and public reviews.
 exports.feedbackReward = function feedbackReward(user) {

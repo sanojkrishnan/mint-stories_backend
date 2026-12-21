@@ -1,3 +1,4 @@
+const { DEFAULT_PAGE_SIZE } = require('../config/policy');
 const Joi = require('joi');
 const { ApiError } = require('../middleware/errorHandler');
 
@@ -8,7 +9,7 @@ const loginBodySchema = Joi.object({
 }).unknown(false);
 const pageQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(100).default(DEFAULT_PAGE_SIZE),
 }).unknown(false);
 const idParamsSchema = Joi.object({ id: objectId.required() }).unknown(false);
 const dramaBodySchema = Joi.object({

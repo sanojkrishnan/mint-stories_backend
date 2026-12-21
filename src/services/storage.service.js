@@ -1,3 +1,4 @@
+const providers = require('../config/providers');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { Readable } = require('node:stream');
@@ -25,7 +26,7 @@ function createStorageService({ client, bucket = environment.r2Bucket } = {}) {
         region: 'auto',
         requestChecksumCalculation: 'WHEN_REQUIRED',
         responseChecksumValidation: 'WHEN_REQUIRED',
-        endpoint: `https://${environment.r2AccountId}.r2.cloudflarestorage.com`,
+        endpoint: providers.storageEndpoint(environment.r2AccountId),
         credentials: {
           accessKeyId: environment.r2AccessKeyId,
           secretAccessKey: environment.r2SecretAccessKey,

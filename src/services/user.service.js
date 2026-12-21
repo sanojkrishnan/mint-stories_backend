@@ -5,7 +5,8 @@ const WatchHistory = require('../models/WatchHistory');
 const { googleClientId } = require('../config/google');
 const { ApiError } = require('../middleware/errorHandler');
 
-const DEFAULT_PAGE_SIZE = 20;
+const { DEFAULT_PAGE_SIZE } = require('../config/policy');
+const { guestPreviews } = require('../config/rewards');
 
 /** Creates authenticated user operations using injectable Mongoose models. */
 function createUserService({
@@ -35,7 +36,7 @@ function createUserService({
 
   /** Returns a paginated favorite list scoped to the authenticated user. */
   async function listFavorites(userId, { page = 1, limit = DEFAULT_PAGE_SIZE, dramaId } = {}) {
-    const filter = { userId };
+    const filter = { userId, removedAt: null };
     if (dramaId) filter.dramaId = dramaId;
     const offset = (page - 1) * limit;
     const [items, total] = await Promise.all([
@@ -47,13 +48,14 @@ function createUserService({
   }
 
   /** Adds a favorite once and returns the existing record on repeated requests. */
-  async function addFavorite(userId, dramaId) {
+  async function addFavorite(userId, dramaId, automatic = false) {
     const filter = { userId, dramaId };
 
     try {
       await FavoriteModel.updateOne(
         filter,
-        { $setOnInsert: { ...filter, createdAt: new Date() } },
+        { $setOnInsert: { ...filter, createdAt: new Date() },
+          ...(!automatic && { $unset: { removedAt: 1 } }) },
         { upsert: true, runValidators: true },
       );
     } catch (error) {
@@ -62,14 +64,16 @@ function createUserService({
       }
     }
 
-    const favorite = await FavoriteModel.findOne(filter);
+    if (automatic) return;
+    const favorite = await FavoriteModel.findOne({ ...filter, removedAt: null });
     return { favorite };
   }
 
   /** Removes one favorite belonging to the authenticated user. */
   async function removeFavorite(userId, dramaId) {
-    const result = await FavoriteModel.deleteOne({ userId, dramaId });
-    return { favorite: false, removed: result.deletedCount > 0 };
+    const result = await FavoriteModel.updateOne({ userId, dramaId, removedAt: null },
+      { $set: { removedAt: new Date() } });
+    return { favorite: false, removed: result.modifiedCount > 0 };
   }
 
   /** Returns a paginated watch-history list scoped to the authenticated user. */
@@ -123,7 +127,7 @@ function createUserService({
       hasPassword: (user.sessionVersion ?? 0) > 0,
       ...(isVip(user) ? { vipStartedAt: user.vipStartedAt ?? null, vipUntil: user.vipUntil } : {}),
       coins: user.coins ?? 0,
-      remainingPreviews: user.returningViewer ? 0 : Math.max(0, 10 - (user.previews?.length ?? 0)),
+      remainingPreviews: user.returningViewer ? 0 : Math.max(0, guestPreviews - (user.previews?.length ?? 0)),
       displayName: user.displayName || null,
       avatarUrl: user.avatarUrl || null,
       createdAt: user.createdAt || null,

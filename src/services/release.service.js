@@ -1,3 +1,5 @@
+const { environment } = require('../config/env');
+const providers = require('../config/providers');
 const { Release, PushDevice } = require('../models/Release');
 const Drama = require('../models/Drama');
 
@@ -9,25 +11,25 @@ exports.subscribe = async function subscribe(userId, { token, enabled }) {
 };
 
 // Send small batches without delaying publication or exposing device tokens.
-async function broadcast(title, body, dramaId) {
+async function broadcast(title, body, dramaId, releaseId) {
   const headers = { 'Content-Type': 'application/json' };
-  if (process.env.EXPO_ACCESS_TOKEN) headers.Authorization = 'Bearer ' + process.env.EXPO_ACCESS_TOKEN;
+  if (providers.pushToken) headers.Authorization = 'Bearer ' + providers.pushToken;
   let last;
   while (true) {
-    const devices = await PushDevice.find(last ? { _id: { $gt: last } } : {}).sort('_id').limit(100).lean();
+    const devices = await PushDevice.find(last ? { _id: { $gt: last } } : {}).sort('_id').limit(providers.pushBatchSize).lean();
     if (!devices.length) return;
     const messages = devices.map(device => ({
-      to: device.token, title, body, data: { dramaId }, sound: 'default', channelId: 'releases',
+      to: device.token, title, body, data: { dramaId, releaseId }, sound: 'default', channelId: 'releases',
     }));
-    const result = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST', headers, body: JSON.stringify(messages), signal: AbortSignal.timeout(10000),
+    const result = await fetch(providers.pushUrl, {
+      method: 'POST', headers, body: JSON.stringify(messages), signal: AbortSignal.timeout(environment.pushTimeoutMs),
     });
     if (!result.ok) throw new Error('Push request rejected');
     const { data } = await result.json();
     const expired = devices.filter((device, index) =>
       data[index]?.details?.error === 'DeviceNotRegistered');
     if (expired.length) await PushDevice.deleteMany({ _id: { $in: expired.map(device => device._id) } });
-    if (devices.length < 100) return;
+    if (devices.length < providers.pushBatchSize) return;
     last = devices.at(-1)._id;
   }
 }
@@ -46,7 +48,7 @@ exports.publish = async function publish(document, episode = false) {
     if (episode) await Drama.updateOne({ _id: drama._id }, { $max: { latestReleaseAt: new Date() } });
     const title = episode ? 'New episode' : 'New series';
     const body = drama.title + (episode ? ' - Episode ' + document.episodeNumber : '');
-    void broadcast(title, body, drama.id).catch(() => console.warn('Release push delivery failed.'));
+    void broadcast(title, body, drama.id, String(result.upsertedId)).catch(() => console.warn('Release push delivery failed.'));
   } catch (error) {
     if (error.code !== 11000) console.warn('Could not record release.');
   }
@@ -54,7 +56,13 @@ exports.publish = async function publish(document, episode = false) {
 
 // Resolve current publication state before revealing any titles.
 exports.list = async function list() {
-  const records = await Release.find().sort({ createdAt: -1 }).limit(100)
+  const { items } = await visibleRecords({}, 100, { createdAt: -1 });
+  return items.slice(0, 30);
+};
+
+// Resolve published titles and playable episodes for either release list.
+async function visibleRecords(filter, limit, sort) {
+  const records = await Release.find(filter).sort(sort).limit(limit)
     .populate({ path: 'dramaId', match: { status: 'published' }, select: 'title' })
     .populate({ path: 'episodeId', match: { status: 'ready', hlsPath: { $type: 'string', $ne: '' } },
       select: 'episodeNumber dramaId' }).lean();
@@ -64,7 +72,8 @@ exports.list = async function list() {
     if (!drama || (record.source.startsWith('episode:') && !episode?.dramaId.equals(drama._id))) continue;
     items.push({ id: record._id, dramaId: drama._id, title: drama.title,
       episodeNumber: episode?.episodeNumber, createdAt: record.createdAt });
-    if (items.length === 30) break;
   }
-  return items;
-};
+  return { items, next: records.length === limit ? records.at(-1)._id : null };
+}
+
+exports.visibleRecords = visibleRecords;

@@ -1,4 +1,5 @@
 const Joi = require('joi');
+const { requestWindowMs, requestLimits } = require('../config/policy');
 const { rateLimit } = require('express-rate-limit');
 const registered = require('../middleware/registered');
 const express = require('express');
@@ -24,7 +25,7 @@ function createUserRoutes({ userService = createUserService(), userModel = User 
   const requireAuth = createAuthMiddleware({ userModel });
 
   router.get('/me', requireAuth, controller.getProfile);
-  router.delete('/me', requireAuth, registered, rateLimit({ windowMs: 600000, limit: 5 }),
+  router.delete('/me', requireAuth, registered, rateLimit({ windowMs: requestWindowMs, limit: requestLimits.deleteAccount }),
     validateUserBody(Joi.object({
       currentPassword: Joi.string().max(128).required(),
       installationId: Joi.string().guid({ version: 'uuidv4' }).required(),

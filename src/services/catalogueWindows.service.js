@@ -1,17 +1,18 @@
 const Drama = require('../models/Drama');
 const { Release } = require('../models/Release');
 
+const { featuredDays } = require('../config/policy');
 const day = 86400000;
 
 // Use non-overlapping boundaries and let MongoDB clamp calendar months at month end.
 function releaseFilter(section, now = new Date()) {
-  const weekAgo = new Date(now.getTime() - 7 * day);
+  const weekAgo = new Date(now.getTime() - featuredDays * day);
   if (section === 'featured') return { latestReleaseAt: { $gt: weekAgo, $lte: now } };
   if (section !== 'new') return {};
   return {
-    latestReleaseAt: { $gt: new Date(now.getTime() - 38 * day), $lte: weekAgo },
+    latestReleaseAt: { $gt: new Date(now.getTime() - (featuredDays + 31) * day), $lte: weekAgo },
     $expr: { $gt: [
-      { $dateAdd: { startDate: { $add: ['$latestReleaseAt', 7 * day] }, unit: 'month', amount: 1 } },
+      { $dateAdd: { startDate: { $add: ['$latestReleaseAt', featuredDays * day] }, unit: 'month', amount: 1 } },
       now,
     ] },
   };

@@ -13,7 +13,7 @@ function createPlaybackController(playbackService) {
   // Save a preference without accepting a client-supplied account or series ID.
   async function setSeriesQuality(request, response) {
     const data = await playbackService.setSeriesQuality(
-      request.validatedParams.episodeId, request.user._id, request.validatedBody.quality,
+      request.validatedParams.episodeId, request.user, request.validatedBody.quality,
     );
     response.json({ success: true, data });
   }
@@ -26,6 +26,7 @@ function createPlaybackController(playbackService) {
     await playbackService.streamAsset({
       episodeId: request.validatedParams.episodeId,
       assetPath,
+      vip: request.validatedQuery.vip === '1',
       expires: request.validatedQuery.expires,
       signature: request.validatedQuery.signature,
       request,

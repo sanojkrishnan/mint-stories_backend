@@ -4,7 +4,7 @@ const { createAdminAuthMiddleware } = require('../middleware/adminAuth.middlewar
 const { createAuthMiddleware } = require('../middleware/auth.middleware');
 const registered = require('../middleware/registered');
 const { validateUserBody, validateUserParams } = require('../validators/user.validator');
-const { handle, verify, purchase } = require('../controllers/reward.controller');
+const { handle, verify, purchase, episodeAccess } = require('../controllers/reward.controller');
 
 const identifier = Joi.string().hex().length(24).lowercase().required();
 const coins = Joi.number().integer().min(1).max(1000000);
@@ -20,7 +20,7 @@ module.exports = function rewardRoutes(userModel, AdminUserModel) {
   router.post('/rewards/purchases', purchase);
   router.get('/rewards/verify', verify);
   router.get('/rewards/series/:id/access', createAuthMiddleware({ userModel }),
-    validateUserParams(Joi.object({ id: identifier })), handle('episodeAccess'));
+    validateUserParams(Joi.object({ id: identifier })), episodeAccess);
   router.get('/rewards/vip', createAuthMiddleware({ userModel }), handle('vipOffers'));
   router.get('/rewards', viewer, handle('list'));
   router.post('/rewards/checkin', viewer, handle('checkin'));

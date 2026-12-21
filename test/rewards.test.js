@@ -54,8 +54,9 @@ test('debits, link rewards and ad credits are idempotent', async () => {
   const dashboard = '/api/v1/admin/rewards';
   const price = (await rewards.list(user)).price;
   assert.equal(price, 20);
-  await Promise.all([1, 2].map(() => request(app).post(wallet + '/unlock').set('Authorization', auth)
+  const charges = await Promise.all([1, 2].map(() => request(app).post(wallet + '/unlock').set('Authorization', auth)
     .send({ episodeId: episode.id }).expect(200)));
+  assert.deepEqual(charges.map(response => response.body.data.coinsSpent).sort(), [0, 20]);
   await request(app).get(path).set('Authorization', auth).set('DNT', '1').expect(200);
   const task = await request(app).post(dashboard + '/tasks').set('Authorization', owner)
     .send({ title: 'Follow us', kind: 'manual', url: 'https://example.org/channel', coins: 17 }).expect(200);

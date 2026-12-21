@@ -1,5 +1,5 @@
 const { getSeriesRevenue } = require('./seriesRevenue.service');
-const Favorite = require('../models/Favorite');
+const { seriesEngagement } = require('./seriesEngagement.service');
 const { EpisodeLike, EpisodeComment } = require('../models/EpisodeSocial');
 const Category = require('../models/Category');
 const Drama = require('../models/Drama');
@@ -102,8 +102,8 @@ async function seriesSummary(dramaId, days, coverage, role) {
   if (!drama) throw new ApiError('Drama not found.', 404, 'DRAMA_NOT_FOUND');
   const episodeIds = await Episode.distinct('_id', { dramaId });
   const filter = { episodeId: { $in: episodeIds } };
-  const [favorites, likes, comments] = await Promise.all([
-    Favorite.countDocuments({ dramaId }),
+  const [{ saveCount: favorites, shareCount: shares }, likes, comments] = await Promise.all([
+    seriesEngagement(dramaId, episodeIds),
     EpisodeLike.countDocuments(filter),
     EpisodeComment.countDocuments(filter),
   ]);
@@ -121,7 +121,7 @@ async function seriesSummary(dramaId, days, coverage, role) {
   // Historical snapshots without membership data cannot establish the viewer split.
   const vip = rows.reduce((sum, row) => sum + (row.vipViewers ?? 0), 0);
   const unknown = rows.reduce((sum, row) => sum + (row.unknownViewers ?? row.viewers), 0);
-  return { ...coverage, ...totals, title: drama.title, daily, favorites, likes, comments,
+  return { ...coverage, ...totals, title: drama.title, daily, favorites, shares, likes, comments,
     freeViewerDays: days.length ? totals.viewerDays - vip - unknown : null,
     paidViewerDays: days.length ? vip : null, unknownViewerDays: days.length ? unknown : null,
     revenue: role === 'super_admin' ? await getSeriesRevenue(dramaId, coverage) : null };

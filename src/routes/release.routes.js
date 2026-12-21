@@ -15,6 +15,11 @@ module.exports = function releaseRoutes(userModel) {
   })), controller.feed);
   router.get('/for-you', viewer, controller.forYou);
   router.get('/releases', viewer, controller.list);
+  const releaseId = Joi.string().length(24).hex();
+  const change = validateUserBody(Joi.object({ releaseId: releaseId.required() }).required());
+  router.get('/me/notifications', viewer, validateQuery(Joi.object({ before: releaseId })), controller.unread);
+  router.put('/me/notifications/open', viewer, change, controller.open);
+  router.put('/me/notifications/clear', viewer, change, controller.clear);
   router.put('/me/push', viewer, validateUserBody(Joi.object({
     token: Joi.string().max(256).pattern(/^Expo(nent)?PushToken\[[\w-]+\]$/).required(),
     enabled: Joi.boolean().required(),
