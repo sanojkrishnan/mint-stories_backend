@@ -26,7 +26,6 @@ const definitions = [
 module.exports = {
   products, week, weekly, welcome, definitions,
   streakDays: payouts.length,
-  guestPreviews: 10,
   freeEpisodes: 10,
   price: 20,
   signupCoins: 100,

@@ -18,7 +18,7 @@ async function getPublishedDrama(episodeId) {
 // Load public counts and viewer-specific selections.
 async function getSocialState(episodeId, user, started = false) {
   const drama = await getPublishedDrama(episodeId);
-  if (started && user.type === 'registered') await addFavorite(user._id, drama._id, true);
+  if (started) await addFavorite(user._id, drama._id, true);
   const [counts, liked, likeCount, commentCount, favorite] = await Promise.all([
     seriesEngagement(drama._id),
     EpisodeLike.exists({ episodeId, userId: user._id }),

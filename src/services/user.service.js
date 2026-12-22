@@ -6,7 +6,7 @@ const { googleClientId } = require('../config/google');
 const { ApiError } = require('../middleware/errorHandler');
 
 const { DEFAULT_PAGE_SIZE } = require('../config/policy');
-const { guestPreviews } = require('../config/rewards');
+const { signupCoins } = require('../config/rewards');
 
 /** Creates authenticated user operations using injectable Mongoose models. */
 function createUserService({
@@ -127,7 +127,7 @@ function createUserService({
       hasPassword: (user.sessionVersion ?? 0) > 0,
       ...(isVip(user) ? { vipStartedAt: user.vipStartedAt ?? null, vipUntil: user.vipUntil } : {}),
       coins: user.coins ?? 0,
-      remainingPreviews: user.returningViewer ? 0 : Math.max(0, guestPreviews - (user.previews?.length ?? 0)),
+      signupBonus: user.type === 'guest' && !user.returningViewer ? signupCoins : 0,
       displayName: user.displayName || null,
       avatarUrl: user.avatarUrl || null,
       createdAt: user.createdAt || null,

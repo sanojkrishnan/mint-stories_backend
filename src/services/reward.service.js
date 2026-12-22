@@ -15,7 +15,7 @@ exports.checkin = async function checkin(user) {
 };
 
 const { environment } = require('../config/env');
-const { price, freeEpisodes, guestPreviews } = require('../config/rewards');
+const { price, freeEpisodes } = require('../config/rewards');
 const ads = environment.episodeAds;
 
 // Preserve eligibility for viewers who finished episodes before starts were recorded.
@@ -29,7 +29,7 @@ exports.recordStart = async function recordStart(user, episode) {
   await User.updateOne({ _id: user._id }, { $addToSet: { startedEpisodes: episode._id } });
 };
 
-// Check publication before consuming a preview or applying a payment.
+// Check publication before granting access or applying a payment.
 async function checkEpisode(user, episodeId, episode) {
   const item = episode || await Episode.findOne({ _id: episodeId, status: 'ready' });
   if (!item?.hlsPath || !Number.isInteger(item.episodeNumber) || item.episodeNumber < 1 ||
@@ -43,16 +43,9 @@ async function checkEpisode(user, episodeId, episode) {
   return isVip(user);
 }
 
-// Count only distinct guest grants, even with simultaneous requests.
+// Apply the same per-series allowance to guests and registered viewers.
 exports.authorizePlayback = async function authorizePlayback(user, episode) {
-  const included = await checkEpisode(user, episode._id, episode);
-  if (user.type === 'guest') {
-    const result = await User.updateOne({
-      _id: user._id, type: 'guest', returningViewer: { $ne: true },
-      $or: [{ previews: episode._id }, { ['previews.' + (guestPreviews - 1)]: { $exists: false } }],
-    }, { $addToSet: { previews: episode._id } });
-    if (!result.matchedCount) throw new ApiError('Sign in to continue watching.', 403, 'GUEST_LIMIT');
-  } else if (!included) {
+  if (!await checkEpisode(user, episode._id, episode)) {
     throw new ApiError('Unlock this episode.', 403, 'UNLOCK_REQUIRED');
   }
 };
@@ -61,7 +54,7 @@ exports.authorizePlayback = async function authorizePlayback(user, episode) {
 exports.unlock = async function unlock(user, { episodeId }) {
   if (await checkEpisode(user, episodeId)) return { unlocked: true, coinsSpent: 0 };
   const result = await User.updateOne({
-    _id: user._id, type: 'registered', coins: { $gte: price }, unlocks: { $ne: episodeId },
+    _id: user._id, deletionPending: { $ne: true }, coins: { $gte: price }, unlocks: { $ne: episodeId },
   }, { $inc: { coins: -price }, $addToSet: { unlocks: episodeId } });
   if (!result.matchedCount && !await User.exists({ _id: user._id, unlocks: episodeId })) {
     throw new ApiError('Earn more Mint Coins or watch an ad.', 409, 'LOW_BALANCE');
@@ -69,7 +62,7 @@ exports.unlock = async function unlock(user, { episodeId }) {
   return { unlocked: true, coinsSpent: result.modifiedCount ? price : 0 };
 };
 
-// Return only selectable numbers without charging coins or consuming guest previews.
+// Return only selectable numbers without charging coins.
 exports.episodeAccess = async function episodeAccess(user, { id: dramaId }) {
   if (!await Drama.exists({ _id: dramaId, status: 'published' })) {
     throw new ApiError('Drama was not found.', 404, 'DRAMA_NOT_FOUND');
@@ -83,7 +76,7 @@ exports.episodeAccess = async function episodeAccess(user, { id: dramaId }) {
       { episodeNumber: { $in: started.map(number => number + 1) } }],
   }).select('episodeNumber').sort({ episodeNumber: 1 }).lean();
   const eligible = episodes.map(item => item.episodeNumber);
-  const requiresUnlock = user.type === 'registered' && !isVip(user)
+  const requiresUnlock = !isVip(user)
     ? episodes.filter(item => item.episodeNumber > freeEpisodes && !user.unlocks.includes(item._id))
       .map(item => item.episodeNumber)
     : [];
@@ -107,7 +100,7 @@ exports.list = async function list(user) {
   const wallet = builtin.walletTasks(user, visible);
   const available = wallet.tasks.filter(task => task.kind === 'ad' ||
     ['invite', 'share'].includes(task.builtin) || social.validLink(task.url));
-  return { products: social.catalogue(config, user), vipStartedAt: isVip(user) ? user.vipStartedAt ?? null : null,
+  return { canPurchase: user.type === 'registered', products: social.catalogue(config, user), vipStartedAt: isVip(user) ? user.vipStartedAt ?? null : null,
     vipUntil: isVip(user) ? user.vipUntil : null,
     purchaseCount: user.purchaseIds?.length || 0, userId: user.id, coins: user.coins, price, freeEpisodes, ads,
     feedbackCoins: feedbackReward(user), checkin: wallet.checkin, tasks: [...socialTasks, ...available], ...schedule,
@@ -123,7 +116,7 @@ exports.submit = async function submit(user, { taskId, queue }) {
   const date = builtin.today();
   if (task.builtin === 'invite') {
     if (await Invitation.exists({ userId: user._id, day: date, status: 'approved' })) throw unavailable;
-    const result = await User.updateOne({ _id: user._id, type: 'registered', invitationDay: { $ne: date } },
+    const result = await User.updateOne({ _id: user._id, deletionPending: { $ne: true }, invitationDay: { $ne: date } },
       { $set: { invitationDay: date }, $inc: { coins: task.coins } });
     if (!result.modifiedCount) throw unavailable;
   } else {
@@ -136,13 +129,13 @@ exports.submit = async function submit(user, { taskId, queue }) {
 
 // Apply a task once even if a callback or launch is retried.
 async function credit(userId, taskId, coins) {
-  return User.updateOne({ _id: userId, type: 'registered', completedTasks: { $ne: taskId } },
+  return User.updateOne({ _id: userId, deletionPending: { $ne: true }, completedTasks: { $ne: taskId } },
     { $addToSet: { completedTasks: taskId }, $inc: { coins } });
 }
 
 // Accept only signed provider completions, never a mobile completion flag.
 exports.rewardAd = async function rewardAd({ userId, kind, id, transaction }) {
-  const user = await User.findOne({ _id: userId, type: 'registered' });
+  const user = await User.findOne({ _id: userId, deletionPending: { $ne: true } });
   if (!user) return;
   if (kind === 'checkin') {
     if (id !== builtin.today()) return;
@@ -158,11 +151,11 @@ exports.rewardAd = async function rewardAd({ userId, kind, id, transaction }) {
   }
   if (kind !== 'episode' || await checkEpisode(user, id)) return;
   const viewer = await User.findOneAndUpdate({
-    _id: userId, type: 'registered', unlocks: { $ne: id }, 'adReceipts.transaction': { $ne: transaction },
+    _id: userId, deletionPending: { $ne: true }, unlocks: { $ne: id }, 'adReceipts.transaction': { $ne: transaction },
   }, { $push: { adReceipts: { transaction, episodeId: id } } }, { new: true })
     || await User.findById(userId);
   if (viewer?.adReceipts.filter(receipt => String(receipt.episodeId) === id).length >= ads) {
-    await User.updateOne({ _id: userId, type: 'registered' }, { $addToSet: { unlocks: id } });
+    await User.updateOne({ _id: userId, deletionPending: { $ne: true } }, { $addToSet: { unlocks: id } });
   }
 };
 
@@ -175,7 +168,7 @@ exports.dashboard = async function dashboard() {
   return { tasks: await Task.find().sort({ _id: 1 }), ...await social.dashboard() };
 };
 
-// Publish a new offer to registered viewers.
+// Publish a new offer to viewers.
 exports.create = async function create(admin, body) {
   if (body.kind === 'manual' && !social.validLink(body.url)) throw new ApiError('Enter a non-TikTok HTTPS link.', 400);
   return Task.create(body);

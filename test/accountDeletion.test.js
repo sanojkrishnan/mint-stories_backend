@@ -81,14 +81,14 @@ test('deletion revokes sessions, removes personal records and blocks welcome off
   }
   const blocked = await guest(installationId);
   const profile = await client.get(me).set('Authorization', blocked).expect(200);
-  assert.equal(profile.body.data.remainingPreviews, 0);
+  assert.equal(profile.body.data.signupBonus, 0);
   const play = '/api/v1/episodes/' + episodeId + '/play';
-  await client.get(play).set('Authorization', blocked).expect(403);
+  await client.get(play).set('Authorization', blocked).expect(200);
   const secondInstallation = randomUUID();
   const fresh = await guest(secondInstallation);
   await client.get(play).set('Authorization', fresh).expect(200);
   const repeat = await signup({ email: 'firstviewer@gmail.com' }, fresh);
-  await client.get(play).set('Authorization', await guest(secondInstallation)).expect(403);
+  await client.get(play).set('Authorization', await guest(secondInstallation)).expect(200);
   const member = await User.findById(repeat.user.id);
   assert.equal(member.coins, 0);
   assert.equal(productsFor(member).some(item => item.offer), false);
@@ -108,4 +108,27 @@ test('interrupted cleanup can resume and remembers phone and Google identities',
   assert.equal(await returningViewer({ googleId: 'verified-id' }), true);
   const session = await signup({ phone });
   assert.equal((await User.findById(session.user.id)).coins, 0);
+});
+
+// A guest can keep earned credits but cannot receive purchased coins or VIP.
+test('guest store rejection and one additive registration bonus', async () => {
+  const visitor = await guest(randomUUID());
+  const profile = (await client.get(me).set('Authorization', visitor).expect(200)).body.data;
+  assert.equal(profile.coins, 0);
+  assert.equal(profile.signupBonus, 100);
+  process.env.REVENUECAT_WEBHOOK_SECRET = 'test-only';
+  for (const product of ['mint_coins_100', 'mint_vip_weekly']) {
+    await assert.rejects(receivePurchase('Bearer test-only', {
+      type: 'NON_RENEWING_PURCHASE', product_id: product, store: 'PLAY_STORE', environment: 'PRODUCTION',
+      app_user_id: profile.id, purchased_at_ms: Date.now(), transaction_id: 'guest-' + product,
+    }), { statusCode: 409 });
+  }
+  await User.updateOne({ _id: profile.id }, { $inc: { coins: 37 } });
+  const email = 'guestbonus@example.com';
+  const member = await signup({ email }, visitor);
+  assert.equal(member.user.id, profile.id);
+  await client.post(auth + 'password/login').send({ email, password }).expect(200);
+  const account = await User.findById(profile.id);
+  assert.equal(account.coins, 137);
+  assert.ok(!account.vipUntil);
 });

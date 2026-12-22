@@ -2,7 +2,6 @@ const express = require('express');
 const Joi = require('joi');
 const { createAdminAuthMiddleware } = require('../middleware/adminAuth.middleware');
 const { createAuthMiddleware } = require('../middleware/auth.middleware');
-const registered = require('../middleware/registered');
 const { validateUserBody, validateUserParams } = require('../validators/user.validator');
 const { handle, verify, purchase, episodeAccess } = require('../controllers/reward.controller');
 
@@ -15,7 +14,7 @@ const queue = Joi.string().valid('video', 'follow');
 // Separate mobile completions from privileged settings and provider callbacks.
 module.exports = function rewardRoutes(userModel, AdminUserModel) {
   const router = express.Router();
-  const viewer = [createAuthMiddleware({ userModel }), registered];
+  const viewer = createAuthMiddleware({ userModel });
   const admin = createAdminAuthMiddleware({ AdminUserModel, roles: ['super_admin'] });
   router.post('/rewards/purchases', purchase);
   router.get('/rewards/verify', verify);

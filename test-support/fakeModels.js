@@ -15,6 +15,8 @@ function createFakeModels() {
       return user;
     }
 
+    // Mirror the atomic bonus increment used during guest registration.
+    user.$inc = (field, amount) => { user[field] = (user[field] ?? 0) + amount; };
     user.save = saveUser;
     return user;
   }

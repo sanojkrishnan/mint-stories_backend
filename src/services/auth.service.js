@@ -172,7 +172,7 @@ function createAuthService({
 
     // Reveal a conflict only after the contact owner verifies the code.
     if (existingUser && !identity) {
-      throw new ApiError('This email or phone number is already registered. Sign in or use Forgot password.',
+      throw new ApiError('This email or phone number is already registered. Sign in to continue.',
         409, 'CONTACT_ALREADY_REGISTERED');
     }
     if (existingUser && !await passwords.matches(password, existingUser.passwordHash)) {
@@ -194,16 +194,18 @@ function createAuthService({
       }
       const registration = {
         ...contact, ...identity, displayName: name, type: 'registered',
-        returningViewer, coins: returningViewer ? 0 : signupCoins, registeredAt: clock(),
+        returningViewer, registeredAt: clock(),
         passwordHash: await passwords.hashPassword(password), sessionVersion: 1,
       };
       if (authenticatedUser) {
         Object.assign(authenticatedUser, registration);
+        // Increment atomically so a concurrent guest task credit survives signup.
+        if (!returningViewer) authenticatedUser.$inc('coins', signupCoins);
         authenticatedUser.$where = { type: 'guest' };
         user = await authenticatedUser.save();
         await RefreshTokenModel.deleteMany({ userId: user._id });
       } else {
-        user = await UserModel.create(registration);
+        user = await UserModel.create({ ...registration, coins: returningViewer ? 0 : signupCoins });
       }
     }
     return issueTokenPair(user);

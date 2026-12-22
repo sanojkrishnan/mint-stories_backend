@@ -10,28 +10,43 @@ const rewards = require('../src/services/reward.service');
 const { createAccessToken, createAdminToken } = require('../src/services/token.service');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
-// Confirm that parallel previews and retries cannot exceed the guest allowance.
-test('guest previews and social permissions', async () => {
+// Guests earn and spend coins per series without acquiring store privileges.
+test('guest episode access, wallet and social permissions', async () => {
   const user = await User.create({ type: 'guest' });
   const auth = 'Bearer ' + createAccessToken(user);
   const drama = await Drama.create({ title: 'Guest', status: 'published' });
   const episodes = await Episode.insertMany(Array.from({ length: 11 }, (_, index) => ({
     dramaId: drama.id, episodeNumber: index + 1, status: 'ready', hlsPath: 'a/master.m3u8',
   })));
-  user.completedEpisodes = episodes.map(item => item._id);
-  await user.save();
-  const results = await Promise.allSettled(episodes.map(item => rewards.authorizePlayback(user, item)));
-  assert.equal(results.filter(result => result.status === 'fulfilled').length, 10);
-  assert.equal(results.find(result => result.status === 'rejected').reason.code, 'GUEST_LIMIT');
-  const saved = await User.findById(user.id);
-  assert.equal(saved.previews.length, 10);
-  const path = '/api/v1/episodes/' + saved.previews[0];
+  const path = '/api/v1/episodes/' + episodes[9].id;
   await request(app).get(path + '/play').expect(401);
   await request(app).get(path + '/play').set('Authorization', auth).set('DNT', '1').expect(200);
-  await request(app).put(path + '/like').set('Authorization', auth).expect(403);
-  await request(app).post(path + '/comments').set('Authorization', auth).send({ text: 'Test' }).expect(403);
-  await request(app).post('/api/v1/favorites/' + drama.id).set('Authorization', auth).expect(403);
-  await request(app).get('/api/v1/rewards').set('Authorization', auth).expect(403);
+  const other = await Drama.create({ title: 'Another series', status: 'published' });
+  const opener = await Episode.create({ dramaId: other.id, episodeNumber: 1, status: 'ready', hlsPath: 'a/master.m3u8' });
+  await User.updateOne({ _id: user.id }, { previews: episodes.map(item => item._id) });
+  await request(app).get('/api/v1/episodes/' + opener.id + '/play').set('Authorization', auth).expect(200);
+  await request(app).put(path + '/like').set('Authorization', auth).expect(200);
+  await request(app).post(path + '/comments').set('Authorization', auth).send({ text: 'Test' }).expect(201);
+  await request(app).post('/api/v1/favorites/' + drama.id).set('Authorization', auth).expect(200);
+  const wallet = '/api/v1/rewards';
+  const initial = (await request(app).get(wallet).set('Authorization', auth).expect(200)).body.data;
+  assert.equal(initial.coins, 0);
+  assert.equal(initial.canPurchase, false);
+  const paid = { episodeId: episodes[10].id };
+  const access = await request(app).get(wallet + '/series/' + drama.id + '/access').set('Authorization', auth).expect(200);
+  assert.deepEqual(access.body.requiresUnlock, [11]);
+  await request(app).post(wallet + '/unlock').set('Authorization', auth).send(paid).expect(409);
+  const task = await rewards.create({}, { title: 'Guest link', kind: 'manual', coins: 25, url: 'https://example.org/guest' });
+  await request(app).post(wallet + '/claim').set('Authorization', auth).send({ taskId: task.id, opened: true }).expect(200);
+  await request(app).post(wallet + '/unlock').set('Authorization', auth).send(paid).expect(200);
+  await request(app).get('/api/v1/episodes/' + paid.episodeId + '/play').set('Authorization', auth).expect(200);
+  assert.equal((await User.findById(user.id)).coins, 5);
+  const extra = await Episode.create({ dramaId: drama.id, episodeNumber: 12, status: 'ready', hlsPath: 'a/master.m3u8' });
+  for (let index = 0; index < initial.ads; index++) {
+    await rewards.rewardAd({ kind: 'episode', id: extra.id, userId: user.id, transaction: 'guest-' + index });
+  }
+  await request(app).get('/api/v1/episodes/' + extra.id + '/play').set('Authorization', auth).expect(200);
+  assert.equal((await User.findById(user.id)).coins, 5);
   const preview = await request(app).get('/api/v1/rewards/vip').set('Authorization', auth).expect(200);
   assert.deepEqual(Object.keys(preview.body.data), ['products']);
   assert.deepEqual(preview.body.data.products.map(item => item.price), [600, 1200, 10100]);

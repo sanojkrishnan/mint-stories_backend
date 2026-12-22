@@ -46,13 +46,13 @@ function createUserRoutes({ userService = createUserService(), userModel = User 
   );
   router.post(
     '/favorites/:dramaId',
-    requireAuth, registered,
+    requireAuth,
     validateUserParams(dramaIdParamsSchema),
     controller.addFavorite,
   );
   router.delete(
     '/favorites/:dramaId',
-    requireAuth, registered,
+    requireAuth,
     validateUserParams(dramaIdParamsSchema),
     controller.removeFavorite,
   );

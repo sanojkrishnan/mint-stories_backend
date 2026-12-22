@@ -85,6 +85,7 @@ test('POST /api/v1/auth/otp/verify upgrades the current guest without losing dat
   const { app, models, sentMessages } = createTestContext();
   const guestResponse = await request(app).post('/api/v1/auth/guest').send({});
   const guest = models.users[0];
+  guest.coins = 37;
   guest.favorites = ['favorite-a'];
   guest.watchHistory = [{ dramaId: 'drama-a', positionSeconds: 42 }];
   const guestId = guest._id;
@@ -97,7 +98,7 @@ test('POST /api/v1/auth/otp/verify upgrades the current guest without losing dat
   assert.equal(response.status, 200);
   assert.equal(response.body.data.user.id, guestId);
   assert.equal(models.users.length, 1);
-  assert.equal(guest.coins, 100);
+  assert.equal(guest.coins, 137);
   assert.equal(guest.type, 'registered');
   assert.equal(guest.email, 'reader@example.com');
   assert.deepEqual(guest.favorites, ['favorite-a']);

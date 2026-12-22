@@ -67,7 +67,7 @@ async function checkin(user) {
   if (!task) throw new ApiError('Check-in unavailable.', 503);
   if (!claimed) {
     const result = await User.updateOne({
-      _id: user._id, type: 'registered', checkinDate: user.checkinDate ?? null,
+      _id: user._id, deletionPending: { $ne: true }, checkinDate: user.checkinDate ?? null,
     }, { $set: { checkinDate: date, checkinDay: day }, $inc: { coins: task.coins } });
     if (result.modifiedCount) return { day, coins: task.coins };
   }
@@ -77,7 +77,7 @@ async function checkin(user) {
 // Count each signed transaction once and cap the offer at thirty videos.
 async function rewardVideo(userId, transaction, coins) {
   await User.updateOne({
-    _id: userId, type: 'registered', rewardedVideos: { $ne: transaction },
+    _id: userId, deletionPending: { $ne: true }, rewardedVideos: { $ne: transaction },
     ['rewardedVideos.' + (dailyVideos - 1)]: { $exists: false },
   }, { $push: { rewardedVideos: transaction }, $inc: { coins } });
 }

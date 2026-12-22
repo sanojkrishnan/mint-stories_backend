@@ -54,7 +54,7 @@ async function completeLink(user, taskId, queue) {
   if (task?._id !== taskId) throw new ApiError('Refresh rewards for the next available link.', 409);
   const key = 'social.' + queue;
   const result = await User.updateOne({
-    _id: user._id, type: 'registered', completedTasks: { $ne: taskId },
+    _id: user._id, deletionPending: { $ne: true }, completedTasks: { $ne: taskId },
     [key + '.next']: user.social?.[queue]?.next ?? null,
   }, {
     $inc: { coins: task.coins }, $addToSet: { completedTasks: taskId },

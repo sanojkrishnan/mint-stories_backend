@@ -42,7 +42,7 @@ test('profile support accepts guest and member messages for super admins only', 
 });
 
 // Concurrent private feedback awards the fixed credit once without accepting client pricing.
-test('only private member feedback earns 20 coins once', async () => {
+test('private viewer feedback earns 20 coins once', async () => {
   const member = await User.create({ type: 'registered', coins: 0 });
   const guest = await User.create({ type: 'guest' });
   const body = { kind: 'feedback', message: 'Improve the font.' };
@@ -50,7 +50,7 @@ test('only private member feedback earns 20 coins once', async () => {
   function send(user, data) {
     return request(app).post('/api/v1/support').set('Authorization', 'Bearer ' + createAccessToken(user)).send(data);
   }
-  assert.equal((await send(guest, body).expect(201)).body.data.coinsAwarded, 0);
+  assert.equal((await send(guest, body).expect(201)).body.data.coinsAwarded, 20);
   await send(member, { ...body, coins: 100 }).expect(400);
   const responses = await Promise.all([send(member, body).expect(201), send(member, body).expect(201)]);
   assert.deepEqual(responses.map(item => item.body.data.coinsAwarded).sort(), [0, 20]);
