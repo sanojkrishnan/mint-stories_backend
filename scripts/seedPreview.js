@@ -110,6 +110,7 @@ async function seedPreview() {
     }
     await Drama.updateOne({ _id: drama._id }, { $max: { totalEpisodes: previewEpisodeCount } });
   }
+  await require('./previewThumbnails')();
   const ids = await Drama.distinct('_id', { categoryIds: category._id });
   console.log(ids.length, 'series,', await Episode.countDocuments({ dramaId: { $in: ids }, status: 'ready' }), 'episodes');
 }

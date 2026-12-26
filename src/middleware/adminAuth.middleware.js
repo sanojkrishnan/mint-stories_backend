@@ -1,3 +1,4 @@
+const { isRevoked } = require('../services/session.service');
 const { ApiError } = require('./errorHandler');
 const AdminUser = require('../models/AdminUser');
 const { verifyAdminToken } = require('../services/token.service');
@@ -13,17 +14,17 @@ function createAdminAuthMiddleware({ AdminUserModel = AdminUser, roles = [] } = 
       return;
     }
 
-    let adminId;
+    let claims;
     try {
-      adminId = verifyAdminToken(authorization.slice('Bearer '.length));
+      claims = verifyAdminToken(authorization.slice('Bearer '.length), true);
     } catch (_error) {
       next(new ApiError('Admin token is invalid or expired.', 401, 'ADMIN_UNAUTHORIZED'));
       return;
     }
 
-    const admin = await AdminUserModel.findById(adminId);
+    const admin = await AdminUserModel.findById(claims.sub);
 
-    if (!admin) {
+    if (!admin || isRevoked(admin, claims.sessionId)) {
       next(new ApiError('Admin token is invalid or expired.', 401, 'ADMIN_UNAUTHORIZED'));
       return;
     }
@@ -33,6 +34,7 @@ function createAdminAuthMiddleware({ AdminUserModel = AdminUser, roles = [] } = 
       return;
     }
 
+    request.adminSession = claims;
     request.admin = admin;
     next();
   }

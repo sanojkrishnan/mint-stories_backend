@@ -1,3 +1,4 @@
+const { mergeGuest } = require('./guestMerge.service');
 const { promisify } = require('node:util');
 const { randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { ApiError } = require('../middleware/errorHandler');
@@ -34,11 +35,12 @@ module.exports = function passwordService({
   }
 
   // A password never creates an account or grants a signup bonus.
-  async function login(body) {
+  async function login(body, viewer) {
     const user = await findAccount(body);
     if (!await matches(body.password, user?.passwordHash)) {
       throw new ApiError('Contact or password is incorrect.', 401, 'INVALID_CREDENTIALS');
     }
+    await mergeGuest(viewer, user);
     return issueTokenPair(user);
   }
 
@@ -48,7 +50,7 @@ module.exports = function passwordService({
   }
 
   // Replace the credential and invalidate both access and refresh tokens atomically.
-  async function replace(user, password) {
+  async function replace(user, password, viewer) {
     const passwordHash = await hashPassword(password);
     const version = user.sessionVersion ?? 0;
     const updated = await UserModel.findOneAndUpdate({
@@ -63,16 +65,17 @@ module.exports = function passwordService({
       RefreshTokenModel.deleteMany({ userId: user._id, sessionVersion: { $ne: updated.sessionVersion } }),
       OtpCodeModel.deleteMany({ email: { $in: destinations.flatMap(value => [value, 'password:' + value]) } }),
     ]);
+    await mergeGuest(viewer, updated);
     return issueTokenPair(updated);
   }
 
   // Recovery can only modify the owner of the verified contact.
-  async function reset(body) {
+  async function reset(body, viewer) {
     const consume = await checkCode('password:' + (body.email || body.phone), body.code);
     const user = await findAccount(body);
     await consume();
     if (!user) throw new ApiError('Sign up with a verification code first.', 400, 'REGISTRATION_REQUIRED');
-    return replace(user, body.newPassword);
+    return replace(user, body.newPassword, viewer);
   }
 
   // Require the existing password before changing it from Profile.

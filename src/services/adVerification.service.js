@@ -4,6 +4,24 @@ const { verify } = require('node:crypto');
 const { ApiError } = require('../middleware/errorHandler');
 let keys = [];
 let expires = 0;
+let pendingKeys;
+
+// Fetch once for concurrent callbacks and cache only a usable provider response.
+async function loadKeys() {
+  try {
+    const response = await fetch(providers.adKeysUrl, {
+      redirect: 'error', signal: AbortSignal.timeout(environment.adKeysTimeoutMs),
+    });
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    if (!Array.isArray(result?.keys) || !result.keys.length ||
+        !result.keys.every(item => item?.keyId != null && typeof item.pem === 'string')) throw new Error();
+    keys = result.keys;
+    expires = Date.now() + providers.adKeysCacheMs;
+  } catch {
+    throw new ApiError('Verification unavailable.', 503, 'VERIFICATION_UNAVAILABLE');
+  }
+}
 
 // Validate the untouched query bytes before reading any reward identifiers.
 module.exports = async function verifyAd(url) {
@@ -12,11 +30,8 @@ module.exports = async function verifyAd(url) {
   const match = /^(.+)&signature=([\w-]+={0,2})&key_id=(\d+)$/.exec(raw);
   if (!match || !providers.adUnitIds) throw invalid;
   if (Date.now() >= expires) {
-    const response = await fetch(providers.adKeysUrl,
-      { signal: AbortSignal.timeout(environment.adKeysTimeoutMs) });
-    if (!response.ok) throw new ApiError('Verification unavailable.', 503);
-    keys = (await response.json()).keys;
-    expires = Date.now() + providers.adKeysCacheMs;
+    pendingKeys ??= loadKeys().finally(() => { pendingKeys = undefined; });
+    await pendingKeys;
   }
   const key = keys.find(item => String(item.keyId) === match[3]);
   if (!key || !verify('sha256', Buffer.from(match[1]), key.pem, Buffer.from(match[2], 'base64url'))) {

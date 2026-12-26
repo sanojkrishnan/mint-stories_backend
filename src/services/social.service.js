@@ -64,11 +64,12 @@ async function addComment(episodeId, user, text) {
 
 // Keep one share per viewer, episode and UTC day without recording recipients.
 async function recordShare(episodeId, userId) {
-  await getPublishedDrama(episodeId);
+  const drama = await getPublishedDrama(episodeId);
   const day = new Date();
   day.setUTCHours(0, 0, 0, 0);
   await EpisodeShare.updateOne({ episodeId, userId, day },
     { $setOnInsert: { createdAt: new Date() } }, { upsert: true });
+  return seriesEngagement(drama._id);
 }
 
 module.exports = { getSocialState, setLike, listComments, addComment, recordShare };

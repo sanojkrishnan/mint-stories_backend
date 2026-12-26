@@ -172,7 +172,11 @@ function createCatalogueService({
         : [],
     ]);
 
-    return { items, total, page, limit, pages: Math.ceil(total / limit), lastNumber: last[0]?.episodeNumber };
+    // Resolve the current series cover at read time, including after cover replacements.
+    const episodes = items.map(episode => episode.episodeNumber === 1 && drama.coverUrl
+      ? { ...(episode.toObject?.() ?? episode), thumbnailUrl: drama.coverUrl }
+      : episode);
+    return { items: episodes, total, page, limit, pages: Math.ceil(total / limit), lastNumber: last[0]?.episodeNumber };
   }
 
   return {

@@ -1,3 +1,4 @@
+const { isRevoked } = require('../services/session.service');
 const { ApiError } = require('./errorHandler');
 const User = require('../models/User');
 const { verifyAccessToken } = require('../services/token.service');
@@ -29,7 +30,8 @@ function createAuthMiddleware({ userModel = User, optional = false } = {}) {
 
     const user = await userModel.findById(payload.sub);
 
-    if (!user || user.deletionPending || (payload.sessionVersion ?? 0) !== (user.sessionVersion ?? 0) || (user.type === 'registered' && payload.accountType !== 'registered')) {
+    if (!user || isRevoked(user, payload.sessionId) || user.deletionPending ||
+        payload.sessionVersion !== (user.sessionVersion ?? 0) || user.type !== payload.accountType) {
       next(new ApiError('Access token is invalid or expired.', 401, 'UNAUTHORIZED'));
       return;
     }

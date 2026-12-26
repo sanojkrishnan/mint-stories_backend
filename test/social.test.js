@@ -23,6 +23,12 @@ test('episode interactions preserve privacy, counts and cursor order', async () 
   const path = '/api/v1/episodes/' + first.id;
   const client = request(app);
   await client.get(path + '/social').expect(401);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await client.post(path + '/share').set('Authorization', token).expect(204).expect('X-Series-Shares', '1');
+  }
+  const ignored = await client.post(path + '/share').set('Authorization', guest).set('DNT', '1').expect(204);
+  assert.equal(ignored.headers['x-series-shares'], undefined);
+  await client.post(path + '/share').set('Authorization', guest).expect(204).expect('X-Series-Shares', '2');
   await client.post('/api/v1/favorites/' + drama.id).set('Authorization', token).expect(200);
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await client.put(path + '/like').set('Authorization', token).expect(200);
@@ -52,4 +58,28 @@ test('episode interactions preserve privacy, counts and cursor order', async () 
   assert.equal(state.body.data.commentCount, 21);
   await Drama.updateOne({}, { status: 'hidden' });
   await client.put(path + '/like').set('Authorization', token).expect(404);
+});
+
+// Return only published cards for the signed-in viewer and keep raw history compatible.
+test('Library batches visible series and preserves viewer boundaries', async () => {
+  const user = await User.create({ type: 'guest' });
+  const token = 'Bearer ' + createAccessToken(user);
+  const drama = await Drama.create({ title: 'Library', status: 'published' });
+  const hidden = await Drama.create({ title: 'Private', status: 'hidden' });
+  for (const model of [require('../src/models/Favorite'), require('../src/models/WatchHistory')]) {
+    await model.create({ userId: user._id, dramaId: drama._id, lastEpisodeNumber: 2 });
+    await model.create({ userId: user._id, dramaId: hidden._id, lastEpisodeNumber: 3 });
+  }
+  for (const segment of ['history', 'favorites']) {
+    const path = '/api/v1/me/' + segment;
+    const response = await request(app).get(path + '?includeStories=true').set('Authorization', token).expect(200);
+    const { items } = response.body.data;
+    assert.equal(items.length, 1);
+    assert.equal(items[0]._id, drama.id);
+    assert.equal(items[0].viewCount, 0);
+    assert.equal(items[0].userId, undefined);
+    if (segment === 'history') assert.equal(items[0].lastEpisodeNumber, 2);
+    const raw = await request(app).get(path).set('Authorization', token).expect(200);
+    assert.equal(raw.body.data.items.length, 2);
+  }
 });

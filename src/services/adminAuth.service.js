@@ -2,7 +2,8 @@ const { promisify } = require('node:util');
 const { randomBytes, scrypt: scryptCallback, timingSafeEqual } = require('node:crypto');
 const AdminUser = require('../models/AdminUser');
 const { ApiError } = require('../middleware/errorHandler');
-const { createAdminToken } = require('./token.service');
+const { revokeSession } = require('./session.service');
+const { createAdminToken, ADMIN_TOKEN_LIFETIME_SECONDS } = require('./token.service');
 
 const scrypt = promisify(scryptCallback);
 const PASSWORD_KEY_LENGTH = 64;
@@ -22,12 +23,18 @@ function createAdminAuthService({ AdminUserModel = AdminUser } = {}) {
     return {
       accessToken: createAdminToken(admin),
       tokenType: 'Bearer',
-      expiresIn: 3600,
+      expiresIn: ADMIN_TOKEN_LIFETIME_SECONDS,
       admin: { id: String(admin._id), email: admin.email, role: admin.role },
     };
   }
 
-  return { login };
+  // Invalidate only the authenticated browser session until its signed deadline.
+  async function logout(claims) {
+    await revokeSession(AdminUserModel, claims.sub, claims.sessionId, new Date(claims.exp * 1000));
+    return { loggedOut: true };
+  }
+
+  return { login, logout };
 }
 
 /** Creates a salted scrypt password hash for admin provisioning. */

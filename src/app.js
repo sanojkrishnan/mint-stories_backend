@@ -31,9 +31,9 @@ const { createPlaybackRoutes } = require('./routes/playback.routes');
 const { createViewRoutes } = require('./routes/view.routes');
 const { createAdminAnalyticsRoutes } = require('./routes/adminAnalytics.routes');
 
-/** Removes query values from request logs to protect signed playback URLs. */
+/** Log only route templates, excluding query strings, identifiers and unmatched input. */
 function safeRequestUrl(request) {
-  return request.originalUrl.split('?')[0];
+  return request.route?.path || '[unmatched]';
 }
 
 morgan.token('safe-url', safeRequestUrl);
@@ -50,6 +50,7 @@ function createApp(options = {}) {
   });
   const userService = options.userService || createUserService({
     UserModel: userModel,
+    DramaModel: options.DramaModel || Drama,
     FavoriteModel: options.favoriteModel || Favorite,
     WatchHistoryModel: options.watchHistoryModel || WatchHistory,
   });
@@ -75,7 +76,7 @@ function createApp(options = {}) {
 
   app.use(helmet());
   require('./middleware/security').installSecurity(app, environment);
-  app.use(cors({ origin: environment.corsOrigins }));
+  app.use(cors({ origin: environment.corsOrigins, maxAge: 600 }));
   app.use(morgan(':method :safe-url :status :response-time ms - :res[content-length]'));
   app.use(express.json({ limit: require('./config/policy').jsonBodyLimit, inflate: false }));
   app.use('/api/v1/health', healthRoutes);

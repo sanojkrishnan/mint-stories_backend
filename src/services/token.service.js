@@ -6,9 +6,9 @@ const { ACCESS_TOKEN_LIFETIME_SECONDS, REFRESH_TOKEN_LIFETIME_MS,
   OTP_CODE_LIFETIME_MS, ADMIN_TOKEN_LIFETIME_SECONDS } = require('../config/policy');
 
 /** Signs an access token for a user for the configured 15-minute lifetime. */
-function createAccessToken(user) {
+function createAccessToken(user, sessionId = randomBytes(24).toString('hex')) {
   return jwt.sign(
-    { sub: String(user._id), accountType: user.type, sessionVersion: user.sessionVersion ?? 0 },
+    { sub: String(user._id), tokenType: 'viewer', sessionId, accountType: user.type, sessionVersion: user.sessionVersion ?? 0 },
     environment.jwtAccessSecret,
     { algorithm: 'HS256', expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, issuer: 'mint-stories-api' },
   );
@@ -48,33 +48,41 @@ function verifyOtpCode(email, code, storedHash) {
 function verifyAccessToken(token, includeType = false) {
   const payload = jwt.verify(token, environment.jwtAccessSecret, {
     algorithms: ['HS256'],
-    issuer: 'mint-stories-api',
+    issuer: 'mint-stories-api', maxAge: ACCESS_TOKEN_LIFETIME_SECONDS,
   });
 
+  validateSession(payload, 'viewer');
   return includeType ? payload : String(payload.sub);
 }
 
 /** Signs an admin-only token that cannot be verified as a user access token. */
 function createAdminToken(admin) {
   return jwt.sign(
-    { sub: String(admin._id), tokenType: 'admin' },
+    { sub: String(admin._id), tokenType: 'admin', sessionId: randomBytes(24).toString('hex') },
     environment.jwtAdminSecret,
     { algorithm: 'HS256', expiresIn: ADMIN_TOKEN_LIFETIME_SECONDS, issuer: 'mint-stories-admin' },
   );
 }
 
 /** Verifies the separate admin token secret, issuer, and token type. */
-function verifyAdminToken(token) {
+function verifyAdminToken(token, includeClaims = false) {
   const payload = jwt.verify(token, environment.jwtAdminSecret, {
     algorithms: ['HS256'],
-    issuer: 'mint-stories-admin',
+    issuer: 'mint-stories-admin', maxAge: ADMIN_TOKEN_LIFETIME_SECONDS,
   });
 
-  if (payload.tokenType !== 'admin') {
-    throw new Error('Token is not an admin token.');
-  }
+  validateSession(payload, 'admin');
+  return includeClaims ? payload : payload.sub;
+}
 
-  return payload.sub;
+// Require a session identifier, expiry and explicit purpose for every bearer token.
+function validateSession(payload, purpose) {
+  if (payload.tokenType !== purpose || typeof payload.sub !== 'string' || !payload.sub ||
+      !Number.isSafeInteger(payload.exp) || !Number.isSafeInteger(payload.iat) ||
+      payload.iat > Math.floor(Date.now() / 1000) || typeof payload.sessionId !== 'string' ||
+      !/^[a-f0-9]{48}$/.test(payload.sessionId)) {
+    throw new Error('Invalid session claims.');
+  }
 }
 
 module.exports = {

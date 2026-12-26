@@ -7,11 +7,14 @@ const profileUpdateBodySchema = Joi.object({
   avatarUrl: Joi.string().trim().max(2048).allow(null),
 }).min(1).unknown(false);
 const favoriteListQuerySchema = Joi.object({
+  includeStories: Joi.boolean(),
   dramaId: Joi.string().hex().length(24),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(DEFAULT_PAGE_SIZE),
 }).unknown(false);
 const historyListQuerySchema = Joi.object({
+  includeThumbnail: Joi.boolean(),
+  includeStories: Joi.boolean(),
   dramaId: Joi.string().hex().length(24),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(DEFAULT_PAGE_SIZE),

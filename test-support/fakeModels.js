@@ -22,6 +22,11 @@ function createFakeModels() {
   }
 
   const UserModel = {
+    // Mirror the session revocation write in the in-memory account.
+    async updateOne(filter, pipeline) {
+      const user = await this.findById(filter._id);
+      if (user) user.revokedSessions = pipeline[0].$set.revokedSessions.$concatArrays[1].$literal;
+    },
     /** Creates and stores one fake user record. */
     async create(attributes) {
       const user = makeUser(attributes);

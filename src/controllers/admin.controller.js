@@ -64,7 +64,13 @@ function createAdminController(adminService) {
     };
   }
 
-  return { login, list, get, create, update, remove };
+  // Revoke the signed session selected by authentication middleware.
+  async function logout(request, response) {
+    const data = await adminService.logout(request.adminSession);
+    response.json({ success: true, data });
+  }
+
+  return { login, logout, list, get, create, update, remove };
 }
 
 module.exports = { createAdminController };

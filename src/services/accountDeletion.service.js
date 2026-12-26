@@ -41,7 +41,7 @@ async function deleteAccount(viewer, { currentPassword, installationId }) {
 
 // Resume interrupted requests on server startup, including standalone MongoDB deployments.
 async function resumeDeletions() {
-  for await (const account of User.find({ deletionPending: true }).cursor()) await finishDeletion(account);
+  for await (const account of User.find({ deletionPending: true, mergeTarget: { $exists: false } }).cursor()) await finishDeletion(account);
 }
 
 module.exports = { deleteAccount, resumeDeletions };

@@ -92,13 +92,17 @@ async function transcodeToHls(inputPath, outputDirectory, ffmpegPath) {
   let duration = 0;
   for (const match of playlist.matchAll(/^#EXTINF:([\d.]+)/gm)) duration += Number(match[1]);
   if (!(duration > 0)) throw new Error('Video contains no playable segments.');
-  // Extract an early frame outside the HLS directory for public preview.
+  await extractThumbnail(ffmpegPath, inputPath, path.join(path.dirname(outputDirectory), 'thumbnail.jpg'), duration);
+  return Math.ceil(duration * 1000) / 1000;
+}
+
+// Extract a portrait preview outside the HLS directory without modifying the source.
+async function extractThumbnail(ffmpegPath, inputPath, destination, duration) {
   await runFfmpeg(ffmpegPath, [
     '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(1, duration / 4)),
     '-i', inputPath, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1',
-    '-q:v', '3', path.join(path.dirname(outputDirectory), 'thumbnail.jpg'),
+    '-q:v', '3', destination,
   ]);
-  return Math.ceil(duration * 1000) / 1000;
 }
 
 /** Executes FFmpeg with argument separation and rejects failed transcodes. */
@@ -130,4 +134,4 @@ function runFfmpeg(ffmpegPath, args) {
   });
 }
 
-module.exports = { HLS_VARIANTS, createAdminMediaService, transcodeToHls };
+module.exports = { extractThumbnail, HLS_VARIANTS, createAdminMediaService, transcodeToHls };

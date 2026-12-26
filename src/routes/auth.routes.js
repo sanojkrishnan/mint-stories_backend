@@ -28,15 +28,15 @@ function createAuthRoutes({ authService = createAuthService(), userModel = User 
     windowMs: requestWindowMs, limit: requestLimits.password,
     message: { success: false, code: 'RATE_LIMIT', message: 'Too many attempts. Try again in ten minutes.' },
   });
+  const optionalAuth = createAuthMiddleware({ userModel, optional: true });
   router.post('/password/request', limit, validateBody(passwordBodies.request), controller.password('request'));
-  router.post('/password/login', passwordLimit, validateBody(passwordBodies.login), controller.password('login'));
-  router.post('/password/reset', passwordLimit, validateBody(passwordBodies.reset), controller.password('reset'));
+  router.post('/password/login', passwordLimit, optionalAuth, validateBody(passwordBodies.login), controller.password('login'));
+  router.post('/password/reset', passwordLimit, optionalAuth, validateBody(passwordBodies.reset), controller.password('reset'));
   router.post('/password/change', createAuthMiddleware({ userModel }), require('../middleware/registered'),
     passwordLimit, validateBody(passwordBodies.change), controller.password('change'));
   router.post('/google', limit, validateBody(require('../validators/auth.validator').googleBody), controller.google);
   router.post('/otp/request', limit, validateBody(otpRequestBodySchema), controller.requestOtp);
   router.post('/otp/confirm', requestLimit(requestLimits.otpVerify), validateBody(otpConfirmBodySchema), controller.confirmOtp);
-  const optionalAuth = createAuthMiddleware({ userModel, optional: true });
   router.post(
     '/otp/verify', requestLimit(requestLimits.otpVerify),
     validateBody(otpVerifyBodySchema),

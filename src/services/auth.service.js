@@ -1,3 +1,5 @@
+const { randomBytes } = require('node:crypto');
+const { revokeSession, isRevoked } = require('./session.service');
 const { signupCoins } = require('../config/rewards');
 const offers = require('./offerHistory.service');
 const verifyGoogle = require('./google.service');
@@ -24,14 +26,15 @@ function createAuthService({
   clock = currentTime,
 } = {}) {
   /** Persists a refresh-token hash and returns the raw token only to the caller. */
-  async function issueTokenPair(user) {
+  async function issueTokenPair(user, sessionId = randomBytes(24).toString('hex')) {
     if (user.deletionPending) throw new ApiError('Account unavailable.', 401, 'SESSION_CHANGED');
-    const accessToken = tokens.createAccessToken(user);
+    const accessToken = tokens.createAccessToken(user, sessionId);
     const refreshToken = tokens.createRefreshToken();
     const now = clock();
 
     await RefreshTokenModel.create({
       userId: user._id,
+      sessionId,
       sessionVersion: user.sessionVersion ?? 0,
       tokenHash: tokens.hashRefreshToken(refreshToken),
       expiresAt: new Date(now.getTime() + tokens.REFRESH_TOKEN_LIFETIME_MS),
@@ -69,16 +72,22 @@ function createAuthService({
 
     const user = await UserModel.findById(tokenRecord.userId);
 
-    if (!user || (tokenRecord.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
+    if (!user || isRevoked(user, tokenRecord.sessionId) || (tokenRecord.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
       throw new ApiError('Refresh token is invalid or expired.', 401, 'INVALID_REFRESH_TOKEN');
     }
 
-    return issueTokenPair(user);
+    return issueTokenPair(user, tokenRecord.sessionId);
   }
 
   /** Revokes the supplied refresh token and returns an idempotent logout result. */
   async function logout(rawRefreshToken) {
-    await RefreshTokenModel.deleteOne({ tokenHash: tokens.hashRefreshToken(rawRefreshToken) });
+    const record = await RefreshTokenModel.findOneAndDelete({
+      tokenHash: tokens.hashRefreshToken(rawRefreshToken), expiresAt: { $gt: clock() },
+    });
+    if (record?.sessionId) {
+      await revokeSession(UserModel, record.userId, record.sessionId,
+        new Date(clock().getTime() + tokens.ACCESS_TOKEN_LIFETIME_SECONDS * 1000));
+    }
     return { loggedOut: true };
   }
 
@@ -178,6 +187,7 @@ function createAuthService({
     if (existingUser && !await passwords.matches(password, existingUser.passwordHash)) {
       throw new ApiError('Account already exists. Sign in with your password or use Forgot password.', 400, 'INVALID_CREDENTIALS');
     }
+    if (existingUser) await require('./guestMerge.service').mergeGuest(authenticatedUser, existingUser);
     let user = existingUser;
     const name = identity?.displayName || displayName;
     if (user && ((identity && !user.googleId) || (name && !user.displayName))) {
@@ -201,7 +211,7 @@ function createAuthService({
         Object.assign(authenticatedUser, registration);
         // Increment atomically so a concurrent guest task credit survives signup.
         if (!returningViewer) authenticatedUser.$inc('coins', signupCoins);
-        authenticatedUser.$where = { type: 'guest' };
+        authenticatedUser.$where = { type: 'guest', deletionPending: { $ne: true } };
         user = await authenticatedUser.save();
         await RefreshTokenModel.deleteMany({ userId: user._id });
       } else {

@@ -26,7 +26,10 @@ async function addComment(request, response) {
 
 // Acknowledge a native share without exposing viewer details.
 async function recordShare(request, response) {
-  if (request.get('DNT') !== '1') await social.recordShare(request.validatedParams.episodeId, request.user._id);
+  if (request.get('DNT') !== '1') {
+    const { shareCount } = await social.recordShare(request.validatedParams.episodeId, request.user._id);
+    response.set('X-Series-Shares', String(shareCount));
+  }
   response.status(204).end();
 }
 

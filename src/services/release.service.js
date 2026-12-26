@@ -22,7 +22,7 @@ async function broadcast(title, body, dramaId, releaseId) {
       to: device.token, title, body, data: { dramaId, releaseId }, sound: 'default', channelId: 'releases',
     }));
     const result = await fetch(providers.pushUrl, {
-      method: 'POST', headers, body: JSON.stringify(messages), signal: AbortSignal.timeout(environment.pushTimeoutMs),
+      method: 'POST', redirect: 'error', headers, body: JSON.stringify(messages), signal: AbortSignal.timeout(environment.pushTimeoutMs),
     });
     if (!result.ok) throw new Error('Push request rejected');
     const { data } = await result.json();

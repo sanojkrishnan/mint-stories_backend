@@ -48,7 +48,9 @@ async function getNextDrama(dramaId, userId, includeEpisode = false) {
   return next || null;
 }
 
-const withEpisode = { ...card, firstEpisode: { $arrayElemAt: ['$first', 0] } };
+const withEpisode = { ...card, firstEpisode: { $mergeObjects: [
+  { $arrayElemAt: ['$first', 0] }, { thumbnailUrl: { $ifNull: ['$coverUrl', { $arrayElemAt: ['$first.thumbnailUrl', 0] }] } },
+] } };
 
 // Keep a stable descending cursor even when watching a page changes watch history.
 async function feed(userId, before) {

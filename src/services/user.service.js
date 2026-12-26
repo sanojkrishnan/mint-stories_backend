@@ -1,3 +1,6 @@
+const Episode = require('../models/Episode');
+const Drama = require('../models/Drama');
+const { addViewCounts, getSeriesViews } = require('./catalogueViews.service');
 const { isVip } = require('./purchase.service');
 const User = require('../models/User');
 const Favorite = require('../models/Favorite');
@@ -10,6 +13,8 @@ const { signupCoins } = require('../config/rewards');
 
 /** Creates authenticated user operations using injectable Mongoose models. */
 function createUserService({
+  DramaModel = Drama,
+  EpisodeModel = Episode,
   UserModel = User,
   FavoriteModel = Favorite,
   WatchHistoryModel = WatchHistory,
@@ -34,8 +39,22 @@ function createUserService({
     return serializeProfile(user);
   }
 
+  // Batch only published artwork and public metadata for this viewer's page.
+  async function libraryStories(items) {
+    if (!items.length) return [];
+    const dramas = await DramaModel.find({
+      _id: { $in: items.map(item => item.dramaId) }, status: 'published',
+    }).select('_id title synopsis coverUrl featuredCoverUrl totalEpisodes').lean();
+    await addViewCounts(getSeriesViews, dramas);
+    const byId = new Map(dramas.map(drama => [String(drama._id), drama]));
+    return items.flatMap(item => {
+      const drama = byId.get(String(item.dramaId));
+      return drama ? [{ ...drama, lastEpisodeNumber: item.lastEpisodeNumber }] : [];
+    });
+  }
+
   /** Returns a paginated favorite list scoped to the authenticated user. */
-  async function listFavorites(userId, { page = 1, limit = DEFAULT_PAGE_SIZE, dramaId } = {}) {
+  async function listFavorites(userId, { page = 1, limit = DEFAULT_PAGE_SIZE, dramaId, includeStories } = {}) {
     const filter = { userId, removedAt: null };
     if (dramaId) filter.dramaId = dramaId;
     const offset = (page - 1) * limit;
@@ -44,7 +63,7 @@ function createUserService({
       FavoriteModel.countDocuments(filter),
     ]);
 
-    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+    return { items: includeStories ? await libraryStories(items) : items, total, page, limit, pages: Math.ceil(total / limit) };
   }
 
   /** Adds a favorite once and returns the existing record on repeated requests. */
@@ -77,7 +96,7 @@ function createUserService({
   }
 
   /** Returns a paginated watch-history list scoped to the authenticated user. */
-  async function listHistory(userId, { page = 1, limit = DEFAULT_PAGE_SIZE, dramaId } = {}) {
+  async function listHistory(userId, { page = 1, limit = DEFAULT_PAGE_SIZE, dramaId, includeThumbnail, includeStories } = {}) {
     const filter = { userId };
     if (dramaId) filter.dramaId = dramaId;
     const offset = (page - 1) * limit;
@@ -86,7 +105,18 @@ function createUserService({
       WatchHistoryModel.countDocuments(filter),
     ]);
 
-    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+    // Only the resume card needs artwork. Avoid lookups on regular progress reads.
+    const latest = items[0];
+    if (includeThumbnail && !includeStories && latest?.lastEpisodeNumber > 1) {
+      const episode = await EpisodeModel.findOne({
+        dramaId: latest.dramaId, episodeNumber: latest.lastEpisodeNumber, status: 'ready',
+      }).select('thumbnailUrl').populate({ path: 'dramaId', match: { status: 'published' }, select: '_id' }).lean();
+      if (episode?.dramaId && episode.thumbnailUrl) {
+        items[0] = { ...(latest.toObject?.() ?? latest), thumbnailUrl: episode.thumbnailUrl };
+      }
+    }
+
+    return { items: includeStories ? await libraryStories(items) : items, total, page, limit, pages: Math.ceil(total / limit) };
   }
 
   /** Creates or updates the single history record for one user and drama. */

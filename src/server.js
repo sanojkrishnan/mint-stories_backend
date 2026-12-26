@@ -14,7 +14,8 @@ function reportDatabaseFailure(error) {
 }
 
 const server = app.listen(environment.port, reportServerReady);
-connectDatabase().then(require('./services/accountDeletion.service').resumeDeletions)
+connectDatabase().then(require('./services/guestMerge.service').resumeGuestMerges)
+  .then(require('./services/accountDeletion.service').resumeDeletions)
   .then(require('./services/catalogueWindows.service').initializeReleaseDates)
   .then(require('./services/builtinRewards.service').installRewards).then(require('./services/catalogueSearch.service').initializeSearch).then(scheduleDailyStats).catch(reportDatabaseFailure);
 
