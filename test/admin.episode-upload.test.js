@@ -1,3 +1,4 @@
+const { adminHeaders } = require('../test-support/adminSession');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -5,7 +6,6 @@ const test = require('node:test');
 const request = require('supertest');
 const { createApp } = require('../src/app');
 const { createAdminMediaService } = require('../src/services/adminMedia.service');
-const { createAdminToken } = require('../src/services/token.service');
 const { createFakeAdminModels } = require('../test-support/fakeAdminModels');
 
 /** Builds an upload test app with fake storage and a deterministic HLS transcoder. */
@@ -50,7 +50,7 @@ function createTestContext() {
     EpisodeModel: models.EpisodeModel,
     adminMediaService,
   });
-  return { app, episode, models, uploads, token: createAdminToken(admin) };
+  return { app, episode, models, uploads, token: adminHeaders(admin) };
 }
 
 /** Verifies upload transcodes via the injected adapter, stores HLS, and marks ready. */
@@ -58,7 +58,7 @@ test('POST /api/v1/admin/episodes/:id/upload stores HLS and marks the episode re
   const { app, episode, uploads, token } = createTestContext();
   const response = await request(app)
     .post(`/api/v1/admin/episodes/${episode._id}/upload`)
-    .set('Authorization', `Bearer ${token}`)
+    .set(token)
     .attach('video', Buffer.from('test video input'), { filename: 'source.mp4', contentType: 'video/mp4' });
 
   assert.equal(response.status, 200);
@@ -76,7 +76,7 @@ test('POST /api/v1/admin/episodes/:id/upload rejects missing auth and missing vi
   const unauthorized = await request(app).post(`/api/v1/admin/episodes/${episode._id}/upload`);
   const missing = await request(app)
     .post(`/api/v1/admin/episodes/${episode._id}/upload`)
-    .set('Authorization', `Bearer ${token}`);
+    .set(token);
 
   assert.equal(unauthorized.status, 401);
   assert.equal(missing.status, 400);

@@ -76,6 +76,7 @@ function createApp(options = {}) {
 
   app.use(helmet());
   require('./middleware/security').installSecurity(app, environment);
+  app.use('/api/v1/admin', cors({ origin: environment.corsOrigins, credentials: true, maxAge: 600 }));
   app.use(cors({ origin: environment.corsOrigins, maxAge: 600 }));
   app.use(morgan(':method :safe-url :status :response-time ms - :res[content-length]'));
   app.use(express.json({ limit: require('./config/policy').jsonBodyLimit, inflate: false }));

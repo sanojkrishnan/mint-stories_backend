@@ -1,9 +1,10 @@
+const { adminHeaders } = require('../test-support/adminSession');
 const { before, test } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const app = require('../src/app');
 const { useAnalyticsDatabase } = require('../test-support/analyticsDatabase');
-const { createAdminToken, createAccessToken } = require('../src/services/token.service');
+const { createAccessToken } = require('../src/services/token.service');
 const SeriesRevenue = require('../src/models/SeriesRevenue');
 const DailyStats = require('../src/models/DailyStats');
 const AdminUser = require('../src/models/AdminUser');
@@ -20,7 +21,7 @@ let dramaPath;
 // Seed two included days and one excluded day with a known funnel.
 before(async () => {
   const admin = await AdminUser.create({ role: 'editor', email: 'test@example.org', passwordHash: 'unused' });
-  token = 'Bearer ' + createAdminToken(admin);
+  token = adminHeaders(admin);
   const drama = await Drama.create({ title: 'Series' });
   const category = await Category.create({ name: 'Mystery', slug: 'mystery', sortOrder: 1 });
   const dramaId = drama._id;
@@ -43,7 +44,7 @@ before(async () => {
 
 // Fetch a report through the public HTTP interface.
 async function report(path, query = dates) {
-  const response = await request(app).get(base + path).set('Authorization', token).query(query).expect(200);
+  const response = await request(app).get(base + path).set(token).query(query).expect(200);
   return response.body.data;
 }
 
@@ -54,7 +55,7 @@ test('admin reports require admin authentication and calendar dates', async () =
     dramaPath + 'summary', dramaPath + 'episodes', dramaPath + 'funnel']) {
     await request(app).get(base + path).expect(401);
     await request(app).get(base + path).set('Authorization', user).expect(401);
-    await request(app).get(base + path).set('Authorization', token)
+    await request(app).get(base + path).set(token)
       .query({ from: '2026-02-30', to: '2026-03-07' }).expect(400);
   }
 });
@@ -90,7 +91,7 @@ test('series revenue is limited to verified daily settlements for super admins',
     { ...baseRow, currency: 'USD', day: dates.to },
   ]);
   const result = await request(app).get(base + dramaPath + 'summary')
-    .set('Authorization', 'Bearer ' + createAdminToken(admin)).query(dates).expect(200);
+    .set(adminHeaders(admin)).query(dates).expect(200);
   const revenue = result.body.data.revenue;
   assert.equal(revenue.length, 2);
   // Locate the two-day settlement.

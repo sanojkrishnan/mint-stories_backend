@@ -1,3 +1,4 @@
+const { adminHeaders } = require('../test-support/adminSession');
 ﻿const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const request = require('supertest');
@@ -6,7 +7,7 @@ const app = require('../src/app');
 const { useAnalyticsDatabase } = require('../test-support/analyticsDatabase');
 const User = require('../src/models/User');
 const Favorite = require('../src/models/Favorite');
-const { createAccessToken, createAdminToken } = require('../src/services/token.service');
+const { createAccessToken } = require('../src/services/token.service');
 const AdminUser = require('../src/models/AdminUser');
 const Drama = require('../src/models/Drama');
 const Episode = require('../src/models/Episode');
@@ -17,7 +18,7 @@ useAnalyticsDatabase();
 // Ensure page boundaries respect filters, literal search, ordering and publication.
 test('admin windows and Home trending continue without repeating titles', async () => {
   const admin = await AdminUser.create({ role: 'editor', email: 'pages@example.org', passwordHash: 'unused' });
-  const token = 'Bearer ' + createAdminToken(admin);
+  const token = adminHeaders(admin);
   const first = await Drama.create({ title: 'One+', status: 'published' });
   const second = await Drama.create({ title: 'Two', tags: ['one+'], status: 'published' });
   await Drama.create({ title: 'One+', status: 'hidden' });
@@ -25,7 +26,7 @@ test('admin windows and Home trending continue without repeating titles', async 
 
   // Request one record per page to expose sorting and count mistakes.
   function getAdminPage(resource, query) {
-    return request(app).get('/api/v1/admin/' + resource).set('Authorization', token).query({ limit: 1, ...query });
+    return request(app).get('/api/v1/admin/' + resource).set(token).query({ limit: 1, ...query });
   }
 
   const filters = { q: 'ONE+', status: 'published' };

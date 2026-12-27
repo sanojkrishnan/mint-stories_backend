@@ -1,3 +1,4 @@
+const { adminHeaders } = require('../test-support/adminSession');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const request = require('supertest');
@@ -5,7 +6,7 @@ const { createApp } = require('../src/app');
 const User = require('../src/models/User');
 const Drama = require('../src/models/Drama');
 const Admin = require('../src/models/AdminUser');
-const { createAdminToken, createAccessToken } = require('../src/services/token.service');
+const { createAccessToken } = require('../src/services/token.service');
 const { initializeSearch } = require('../src/services/catalogueSearch.service');
 const { createCatalogueService } = require('../src/services/catalogue.service');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
@@ -15,17 +16,17 @@ test('social queues enforce order, separate limits, atomic payout and pricing', 
   const client = request(createApp());
   const user = await User.create({ type: 'registered', email: 'viewer@example.com' });
   const admin = await Admin.create({ role: 'super_admin', email: 'admin@example.com', passwordHash: 'unused' });
-  const owner = 'Bearer ' + createAdminToken(admin);
+  const owner = adminHeaders(admin);
   const auth = 'Bearer ' + createAccessToken(user);
   const wallet = '/api/v1/rewards';
   const dashboard = '/api/v1/admin/rewards';
   // Fetch current settings or wallet.
   async function read(path = wallet) {
-    return (await client.get(path).set('Authorization', path === wallet ? auth : owner).expect(200)).body.data;
+    return (await client.get(path).set(path === wallet ? { Authorization: auth } : owner).expect(200)).body.data;
   }
   // Submit a batch of links.
   function save(queue, urls, limit = 8) {
-    return client.post(dashboard + '/queue').set('Authorization', owner).send({ queue, urls, coins: 4, limit });
+    return client.post(dashboard + '/queue').set(owner).send({ queue, urls, coins: 4, limit });
   }
   // Report the launch of one specific link.
   function launch(taskId, queue = 'video') {
@@ -59,7 +60,7 @@ test('social queues enforce order, separate limits, atomic payout and pricing', 
   await User.updateOne({ _id: user.id }, { $set: { 'social.video.day': '2000-01-01' } });
   await launch(links[2]._id).expect(200);
   const prices = Object.fromEntries(initial.products.map(item => [item.id, item.price + 1]));
-  await client.post(dashboard + '/prices').set('Authorization', owner).send(prices).expect(200);
+  await client.post(dashboard + '/prices').set(owner).send(prices).expect(200);
   const current = await read();
   assert.equal(current.products[0].price, 101);
   assert.equal(current.products[2].offer.price, 400);

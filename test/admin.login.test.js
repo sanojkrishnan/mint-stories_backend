@@ -1,3 +1,4 @@
+const { loginHeaders } = require('../test-support/adminSession');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const request = require('supertest');
@@ -32,16 +33,16 @@ async function createTestContext(role = 'editor') {
 test('POST /api/v1/admin/login issues a separate role-bearing admin token', async () => {
   const { app, adminModels, userToken } = await createTestContext();
   const login = await request(app)
-    .post('/api/v1/admin/login')
+    .post('/api/v1/admin/login').set('X-Mint-Admin', '1')
     .send({ email: 'editor@example.com', password: 'a-strong-admin-password' });
   const valid = await request(app)
     .get('/api/v1/admin/categories')
-    .set('Authorization', `Bearer ${login.body.data.accessToken}`);
+    .set(loginHeaders(login));
   const userTokenResponse = await request(app)
     .get('/api/v1/admin/categories')
     .set('Authorization', `Bearer ${userToken}`);
   const invalid = await request(app)
-    .post('/api/v1/admin/login')
+    .post('/api/v1/admin/login').set('X-Mint-Admin', '1')
     .send({ email: 'editor@example.com', password: 'wrong-password' });
 
   assert.equal(login.status, 200);
@@ -56,11 +57,11 @@ test('POST /api/v1/admin/login issues a separate role-bearing admin token', asyn
 test('admin role middleware rejects roles outside super_admin and editor', async () => {
   const { app } = await createTestContext('viewer');
   const login = await request(app)
-    .post('/api/v1/admin/login')
+    .post('/api/v1/admin/login').set('X-Mint-Admin', '1')
     .send({ email: 'editor@example.com', password: 'a-strong-admin-password' });
   const denied = await request(app)
     .get('/api/v1/admin/categories')
-    .set('Authorization', `Bearer ${login.body.data.accessToken}`);
+    .set(loginHeaders(login));
 
   assert.equal(login.status, 200);
   assert.equal(denied.status, 403);

@@ -1,8 +1,8 @@
+const { adminHeaders } = require('../test-support/adminSession');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const request = require('supertest');
 const { createApp } = require('../src/app');
-const { createAdminToken } = require('../src/services/token.service');
 const { createFakeAdminModels } = require('../test-support/fakeAdminModels');
 
 /** Builds an admin app with empty fake resource collections. */
@@ -15,13 +15,13 @@ function createTestContext() {
     EpisodeModel: models.EpisodeModel,
     CategoryModel: models.CategoryModel,
   });
-  return { app, models, token: createAdminToken(admin) };
+  return { app, models, token: adminHeaders(admin) };
 }
 
 /** Exercises authenticated CRUD operations on dramas, episodes, and categories. */
 test('admin CRUD creates, reads, updates, lists, and deletes catalog resources', async () => {
   const { app, models, token } = createTestContext();
-  const auth = { Authorization: `Bearer ${token}` };
+  const auth = token;
   const category = await request(app)
     .post('/api/v1/admin/categories')
     .set(auth)

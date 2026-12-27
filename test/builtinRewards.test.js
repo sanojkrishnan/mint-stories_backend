@@ -1,3 +1,4 @@
+const { adminHeaders } = require('../test-support/adminSession');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const request = require('supertest');
@@ -5,7 +6,7 @@ const { createApp } = require('../src/app');
 const User = require('../src/models/User');
 const Admin = require('../src/models/AdminUser');
 const { Task } = require('../src/models/RewardTask');
-const { createAdminToken, createAccessToken } = require('../src/services/token.service');
+const { createAccessToken } = require('../src/services/token.service');
 const rewards = require('../src/services/reward.service');
 const { installRewards, streak } = require('../src/services/builtinRewards.service');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
@@ -19,7 +20,7 @@ test('permanent offers preserve amounts and enforce payment rules', async () => 
   const client = request(createApp());
   const viewer = await User.create({ type: 'registered', email: 'viewer@example.com' });
   const admin = await Admin.create({ role: 'super_admin', email: 'admin@example.com', passwordHash: 'unused' });
-  const owner = 'Bearer ' + createAdminToken(admin);
+  const owner = adminHeaders(admin);
   const auth = 'Bearer ' + createAccessToken(viewer);
   const wallet = '/api/v1/rewards';
   const dashboard = '/api/v1/admin/rewards';
@@ -29,9 +30,9 @@ test('permanent offers preserve amounts and enforce payment rules', async () => 
     ['bonus','facebook','instagram','invite','share','telegram','video','youtube']);
   const first = await Task.findOne({ builtin: 'day1' });
   const endpoint = dashboard + '/tasks/' + first.id;
-  await client.patch(endpoint).set('Authorization', owner).send({ active: false }).expect(400);
-  await client.patch(endpoint).set('Authorization', owner).send({ title: 'changed' }).expect(400);
-  await client.patch(endpoint).set('Authorization', owner).send({ coins: 12 }).expect(200);
+  await client.patch(endpoint).set(owner).send({ active: false }).expect(400);
+  await client.patch(endpoint).set(owner).send({ title: 'changed' }).expect(400);
+  await client.patch(endpoint).set(owner).send({ coins: 12 }).expect(200);
   await installRewards();
   assert.equal(await Task.countDocuments(), 15);
   await client.post(wallet + '/checkin').set('Authorization', auth).expect(403);

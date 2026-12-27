@@ -94,7 +94,7 @@ function createAdminService({
     return models[resource];
   }
 
-  return { login, logout: authService.logout, list, get, create, update, remove, modelFor };
+  return { login, session: authService.session, logout: authService.logout, list, get, create, update, remove, modelFor };
 }
 
 module.exports = { createAdminService };

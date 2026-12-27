@@ -1,3 +1,4 @@
+const { adminHeaders } = require('../test-support/adminSession');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const request = require('supertest');
@@ -7,7 +8,7 @@ const Episode = require('../src/models/Episode');
 const Drama = require('../src/models/Drama');
 const Admin = require('../src/models/AdminUser');
 const rewards = require('../src/services/reward.service');
-const { createAccessToken, createAdminToken } = require('../src/services/token.service');
+const { createAccessToken } = require('../src/services/token.service');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
 // Guests earn and spend coins per series without acquiring store privileges.
@@ -57,7 +58,7 @@ test('debits, link rewards and ad credits are idempotent', async () => {
   const user = await User.create({ type: 'registered', coins: 100, email: 'rewards@example.com' });
   const auth = 'Bearer ' + createAccessToken(user);
   const admin = await Admin.create({ email: 'owner@example.com', passwordHash: 'example', role: 'super_admin' });
-  const owner = 'Bearer ' + createAdminToken(admin);
+  const owner = adminHeaders(admin);
   const drama = await Drama.create({ title: 'Member', status: 'published' });
   const previous = await Episode.create({ dramaId: drama.id, episodeNumber: 10, status: 'ready', hlsPath: 'a/master.m3u8' });
   user.completedEpisodes.push(previous._id);
@@ -73,7 +74,7 @@ test('debits, link rewards and ad credits are idempotent', async () => {
     .send({ episodeId: episode.id }).expect(200)));
   assert.deepEqual(charges.map(response => response.body.data.coinsSpent).sort(), [0, 20]);
   await request(app).get(path).set('Authorization', auth).set('DNT', '1').expect(200);
-  const task = await request(app).post(dashboard + '/tasks').set('Authorization', owner)
+  const task = await request(app).post(dashboard + '/tasks').set(owner)
     .send({ title: 'Follow us', kind: 'manual', url: 'https://example.org/channel', coins: 17 }).expect(200);
   const launches = await Promise.all([1, 2].map(() => request(app).post(wallet + '/claim').set('Authorization', auth)
     .send({ taskId: task.body.data._id, opened: true })));

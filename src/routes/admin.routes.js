@@ -30,6 +30,10 @@ function createAdminRoutes({
     roles: ADMIN_ROLES,
   });
 
+  // Only the read-only startup request can recover the CSRF token from a valid cookie.
+  router.get('/session', createAdminAuthMiddleware({
+    AdminUserModel: adminUserModel, roles: ADMIN_ROLES, restoreSession: true,
+  }), controller.session);
   router.post('/logout', requireAdmin, controller.logout);
   router.post('/login', require('../middleware/security').requestLimit(require('../config/policy').requestLimits.adminLogin), validateAdminBody(loginBodySchema), controller.login);
   mountResourceRoutes(router, '/dramas', 'dramas', dramaBodySchema, ['title'], controller, requireAdmin);

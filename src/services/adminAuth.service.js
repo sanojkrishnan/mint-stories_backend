@@ -3,7 +3,7 @@ const { randomBytes, scrypt: scryptCallback, timingSafeEqual } = require('node:c
 const AdminUser = require('../models/AdminUser');
 const { ApiError } = require('../middleware/errorHandler');
 const { revokeSession } = require('./session.service');
-const { createAdminToken, ADMIN_TOKEN_LIFETIME_SECONDS } = require('./token.service');
+const { createAdminToken, verifyAdminToken, ADMIN_TOKEN_LIFETIME_SECONDS } = require('./token.service');
 
 const scrypt = promisify(scryptCallback);
 const PASSWORD_KEY_LENGTH = 64;
@@ -20,10 +20,18 @@ function createAdminAuthService({ AdminUserModel = AdminUser } = {}) {
       throw new ApiError('Email or password is incorrect.', 401, 'INVALID_CREDENTIALS');
     }
 
+    const accessToken = createAdminToken(admin);
+    const claims = verifyAdminToken(accessToken, true);
     return {
-      accessToken: createAdminToken(admin),
-      tokenType: 'Bearer',
+      accessToken, ...session(admin, claims),
       expiresIn: ADMIN_TOKEN_LIFETIME_SECONDS,
+    };
+  }
+
+  // Return current permissions and the original expiry without issuing a new token.
+  function session(admin, claims) {
+    return {
+      csrfToken: claims.sessionId, expiresAt: claims.exp * 1000,
       admin: { id: String(admin._id), email: admin.email, role: admin.role },
     };
   }
@@ -34,7 +42,7 @@ function createAdminAuthService({ AdminUserModel = AdminUser } = {}) {
     return { loggedOut: true };
   }
 
-  return { login, logout };
+  return { login, logout, session };
 }
 
 /** Creates a salted scrypt password hash for admin provisioning. */

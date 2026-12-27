@@ -1,10 +1,11 @@
+const { adminHeaders } = require('../test-support/adminSession');
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 const request = require('supertest');
 const sharp = require('sharp');
 const { createApp } = require('../src/app');
-const { createAdminToken, createAccessToken } = require('../src/services/token.service');
+const { createAccessToken } = require('../src/services/token.service');
 const { createStorageService } = require('../src/services/storage.service');
 const { useAnalyticsDatabase } = require('../test-support/analyticsDatabase');
 const Drama = require('../src/models/Drama');
@@ -32,7 +33,7 @@ let authorization;
 // Create one authenticated editor and a published title.
 before(async () => {
   admin = await AdminUser.create({ email: 'cover@example.org', role: 'editor', passwordHash: 'unused' });
-  authorization = 'Bearer ' + createAdminToken(admin);
+  authorization = adminHeaders(admin);
   drama = await Drama.create({ title: 'Cover test', status: 'published' });
   endpoint = '/api/v1/admin/dramas/' + drama.id + '/cover';
 });
@@ -45,7 +46,7 @@ function image(format) {
 
 // Submit a multipart cover through the authenticated HTTP route.
 function upload(bytes, contentType, target = app) {
-  return request(target).post(endpoint).set('Authorization', authorization)
+  return request(target).post(endpoint).set(authorization)
     .attach('cover', bytes, { filename: 'file.bin', contentType });
 }
 
@@ -53,8 +54,8 @@ function upload(bytes, contentType, target = app) {
 test('POST cover requires an admin and a valid existing drama', async () => {
   await request(app).post(endpoint).expect(401);
   await request(app).post(endpoint).set('Authorization', 'Bearer ' + createAccessToken(admin)).expect(401);
-  await request(app).post('/api/v1/admin/dramas/invalid/cover').set('Authorization', authorization).expect(400);
-  await request(app).post('/api/v1/admin/dramas/' + admin.id + '/cover').set('Authorization', authorization)
+  await request(app).post('/api/v1/admin/dramas/invalid/cover').set(authorization).expect(400);
+  await request(app).post('/api/v1/admin/dramas/' + admin.id + '/cover').set(authorization)
     .attach('cover', await image('png'), 'test.png').expect(404);
   assert.equal(objects.size, 0);
 });
@@ -65,8 +66,8 @@ test('POST cover validates one file and its contents before writing', async () =
   const rejected = await upload(wide, 'image/png').expect(400);
   assert.equal(rejected.body.code, 'INVALID_COVER_RATIO');
   const png = await image('png');
-  await request(app).post(endpoint).set('Authorization', authorization).expect(400);
-  await request(app).post(endpoint).set('Authorization', authorization)
+  await request(app).post(endpoint).set(authorization).expect(400);
+  await request(app).post(endpoint).set(authorization)
     .attach('cover', png, 'a.png').attach('cover', png, 'b.png').expect(400);
   await upload(Buffer.alloc(5 * 1024 * 1024 + 1), 'image/png').expect(413);
   await upload(png, 'image/jpeg').expect(415);
@@ -79,10 +80,10 @@ test('POST cover validates one file and its contents before writing', async () =
 test('featured covers enforce 16:9 and both images remain available', async () => {
   const path = endpoint.replace('/cover', '/featured-cover');
   await request(app).post(path).attach('cover', await image('png'), 'portrait.png').expect(401);
-  await request(app).post(path).set('Authorization', authorization)
+  await request(app).post(path).set(authorization)
     .attach('cover', await image('png'), 'portrait.png').expect(400);
   const wide = await sharp({ create: { width: 320, height: 180, channels: 3, background: '#364153' } }).png().toBuffer();
-  const result = await request(app).post(path).set('Authorization', authorization)
+  const result = await request(app).post(path).set(authorization)
     .attach('cover', wide, 'featured.png').expect(200);
   const { featuredCoverUrl } = result.body.data;
   const updated = await upload(await image('jpeg'), 'image/jpeg').expect(200);

@@ -1,8 +1,11 @@
+const { checkAdminRequest, setAdminCookie, clearAdminCookie } = require('../middleware/adminCookie');
 /** Creates request handlers for admin login and CRUD operations. */
 function createAdminController(adminService) {
-  /** Authenticates admin credentials and returns an admin-only token. */
+  /** Authenticates admin credentials and sets the session cookie without exposing its value. */
   async function login(request, response) {
-    const data = await adminService.login(request.validatedBody);
+    checkAdminRequest(request);
+    const { accessToken, ...data } = await adminService.login(request.validatedBody);
+    setAdminCookie(response, accessToken, data.expiresAt);
     response.status(200).json({ success: true, data });
   }
 
@@ -67,10 +70,16 @@ function createAdminController(adminService) {
   // Revoke the signed session selected by authentication middleware.
   async function logout(request, response) {
     const data = await adminService.logout(request.adminSession);
+    clearAdminCookie(response);
     response.json({ success: true, data });
   }
 
-  return { login, logout, list, get, create, update, remove };
+  // Restore browser metadata only after the backend has authenticated the cookie.
+  function session(request, response) {
+    response.json({ success: true, data: adminService.session(request.admin, request.adminSession) });
+  }
+
+  return { login, session, logout, list, get, create, update, remove };
 }
 
 module.exports = { createAdminController };

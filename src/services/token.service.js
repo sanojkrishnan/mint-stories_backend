@@ -58,7 +58,7 @@ function verifyAccessToken(token, includeType = false) {
 /** Signs an admin-only token that cannot be verified as a user access token. */
 function createAdminToken(admin) {
   return jwt.sign(
-    { sub: String(admin._id), tokenType: 'admin', sessionId: randomBytes(24).toString('hex') },
+    { sub: String(admin._id), tokenType: 'admin-browser', sessionId: randomBytes(24).toString('hex') },
     environment.jwtAdminSecret,
     { algorithm: 'HS256', expiresIn: ADMIN_TOKEN_LIFETIME_SECONDS, issuer: 'mint-stories-admin' },
   );
@@ -71,7 +71,7 @@ function verifyAdminToken(token, includeClaims = false) {
     issuer: 'mint-stories-admin', maxAge: ADMIN_TOKEN_LIFETIME_SECONDS,
   });
 
-  validateSession(payload, 'admin');
+  validateSession(payload, 'admin-browser');
   return includeClaims ? payload : payload.sub;
 }
 
