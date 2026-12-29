@@ -21,6 +21,9 @@ const environmentSchema = Joi.object({
   MONGO_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(5000),
   SMS_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(8000),
   PUSH_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(10000),
+  ADMOB_VERIFIER_KEYS_URL: Joi.string().valid('https://www.gstatic.com/admob/reward/verifier-keys.json')
+    .default('https://www.gstatic.com/admob/reward/verifier-keys.json'),
+  AD_KEYS_CACHE_MS: Joi.number().integer().min(60000).max(86400000).default(3600000),
   AD_KEYS_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(5000),
   MONGODB_URI: Joi.string()
     .uri({ scheme: ["mongodb", "mongodb+srv"] })
@@ -98,6 +101,8 @@ module.exports = {
     mongoConnectTimeoutMs: value.MONGO_CONNECT_TIMEOUT_MS,
     smsTimeoutMs: value.SMS_TIMEOUT_MS,
     pushTimeoutMs: value.PUSH_TIMEOUT_MS,
+    adKeysUrl: value.ADMOB_VERIFIER_KEYS_URL,
+    adKeysCacheMs: value.AD_KEYS_CACHE_MS,
     adKeysTimeoutMs: value.AD_KEYS_TIMEOUT_MS,
     mongoUri: value.MONGODB_URI,
     corsOrigins,

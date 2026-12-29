@@ -16,7 +16,7 @@ require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 test('ten included episodes per series, then paid access and expiring VIP', async () => {
   const user = await User.create({ type: 'registered', coins: 0 });
   const drama = await Drama.create({ title: 'Sequence', status: 'published' });
-  const episodes = await Episode.insertMany(Array.from({ length: 12 }, (_, index) => ({
+  const episodes = await Episode.insertMany(Array.from({ length: 30 }, (_, index) => ({
     dramaId: drama.id, episodeNumber: index + 1, status: 'ready', hlsPath: 'a/master.m3u8', durationSeconds: 100,
   })));
   const access = '/api/v1/rewards/series/' + drama.id + '/access';
@@ -74,16 +74,17 @@ test('ten included episodes per series, then paid access and expiring VIP', asyn
 // Starting at episode ten is sufficient, and permanent grants survive gaps in earlier history.
 test('continuation spends exactly 20 once and previously unlocked episodes stay selectable', async () => {
   const drama = await Drama.create({ title: 'Jump', status: 'published' });
-  const [ten, eleven, twelve, thirteen] = await Episode.insertMany([10, 11, 12, 13].map(episodeNumber => ({
+  const episodes = await Episode.insertMany(Array.from({ length: 31 }, (_, index) => index + 1).filter(number => number !== 3).map(episodeNumber => ({
     dramaId: drama.id, episodeNumber, status: 'ready', hlsPath: 'a/master.m3u8',
   })));
+  const [ten, eleven, twelve, thirteen] = episodes.slice(8, 12);
   const member = await User.create({ type: 'registered', coins: 20, unlocks: [thirteen.id] });
   const auth = 'Bearer ' + createAccessToken(member);
   const base = '/api/v1/rewards';
   await request(app).get('/api/v1/episodes/' + ten.id + '/play').set('Authorization', auth).set('DNT', '1').expect(200);
   assert.equal((await User.findById(member.id)).coins, 20);
   const access = await request(app).get(base + '/series/' + drama.id + '/access').set('Authorization', auth).expect(200);
-  assert.deepEqual(access.body.data, [10, 11, 13]);
+  assert.deepEqual(access.body.data, [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13]);
   assert.deepEqual(access.body.requiresUnlock, [11]);
   await rewards.authorizePlayback(member, thirteen);
   await assert.rejects(rewards.authorizePlayback(member, twelve), { code: 'PREVIOUS_EPISODE_REQUIRED' });
@@ -93,7 +94,8 @@ test('continuation spends exactly 20 once and previously unlocked episodes stay 
     await request(app).get('/api/v1/episodes/' + episode.id + '/play').set('Authorization', auth).set('DNT', '1').expect(200);
   }
   const updated = await request(app).get(base + '/series/' + drama.id + '/access').set('Authorization', auth).expect(200);
-  assert.deepEqual(updated.body.requiresUnlock, [12]);
+  // Starting both 11 and the permanently unlocked 13 exposes their paid successors.
+  assert.deepEqual(updated.body.requiresUnlock, [12, 14]);
   const saved = await User.findById(member.id);
   assert.equal(saved.coins, 0);
   assert.equal(saved.unlocks.length, 2);

@@ -34,6 +34,8 @@ test('quality follows one user and drama across episodes and temporary fallback'
   const first = await Episode.create({ ...fields, episodeNumber: 1, qualities });
   const second = await Episode.create({ ...fields, episodeNumber: 2, qualities });
   const older = await Episode.create({ ...fields, episodeNumber: 3 });
+  // Keep the first three episodes free for the cross-account quality checks.
+  await Episode.insertMany([4, 5, 6, 7, 8, 9].map(episodeNumber => ({ ...fields, episodeNumber })));
   const different = await Episode.create({ ...fields, dramaId: separate.id, episodeNumber: 1, qualities });
 
   await User.updateMany({ type: 'guest' }, { $set: { completedEpisodes: [first._id, second._id] } });

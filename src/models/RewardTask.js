@@ -9,6 +9,8 @@ const task = new mongoose.Schema({
   active: { type: Boolean, default: true },
 }, { timestamps: true });
 
+require('./adminSearch').addSearchFields(task, ['title', 'url'], { _id: 1 });
+
 const claim = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   taskId: { type: mongoose.Schema.Types.ObjectId, ref: 'RewardTask', required: true },

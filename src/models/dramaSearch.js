@@ -28,4 +28,4 @@ function populate(values) {
   if (values.tags) values.tagKeys = fragments(values.tags);
 }
 
-module.exports = { candidate, populate };
+module.exports = { candidate, fragments, populate };

@@ -1,7 +1,5 @@
 // Pin trusted destinations independently of credentials supplied by deployment.
 module.exports = {
-  adKeysUrl: 'https://www.gstatic.com/admob/reward/verifier-keys.json',
-  adKeysCacheMs: 60 * 60 * 1000,
   pushUrl: 'https://exp.host/--/api/v2/push/send',
   pushBatchSize: 100,
 

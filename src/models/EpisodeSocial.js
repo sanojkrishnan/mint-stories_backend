@@ -14,15 +14,7 @@ const share = new mongoose.Schema({
 });
 share.index({ episodeId: 1, userId: 1, day: 1 }, { unique: true });
 
-const comment = new mongoose.Schema({
-  ...references,
-  text: { type: String, trim: true, required: true, maxlength: 500 },
-  createdAt: { type: Date, default: Date.now },
-});
-comment.index({ episodeId: 1, _id: -1 });
-
 module.exports = {
   EpisodeLike: mongoose.model('EpisodeLike', like),
   EpisodeShare: mongoose.model('EpisodeShare', share),
-  EpisodeComment: mongoose.model('EpisodeComment', comment),
 };

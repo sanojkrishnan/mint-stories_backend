@@ -1,3 +1,4 @@
+const { adminSearch } = require('./catalogueSearch.service');
 const User = require('../models/User');
 const Drama = require('../models/Drama');
 const Episode = require('../models/Episode');
@@ -15,28 +16,40 @@ exports.checkin = async function checkin(user) {
 };
 
 const { environment } = require('../config/env');
-const { price, freeEpisodes } = require('../config/rewards');
+const { price, maxFreeEpisodes } = require('../config/rewards');
 const ads = environment.episodeAds;
+
+// Only published, playable inventory contributes to the series allowance.
+function playableEpisodes(dramaId) {
+  return { dramaId, status: 'ready', episodeNumber: { $gte: 1 }, hlsPath: { $type: 'string', $ne: '' } };
+}
+
+// Stop counting once the free third reaches the ten-episode cap.
+async function freeEpisodeLimit(dramaId) {
+  const total = await Episode.countDocuments(playableEpisodes(dramaId)).limit(maxFreeEpisodes * 3);
+  return total ? Math.max(1, Math.min(maxFreeEpisodes, Math.floor(total / 3))) : 0;
+}
 
 // Preserve eligibility for viewers who finished episodes before starts were recorded.
 function startedIds(user) {
   return [...(user.startedEpisodes ?? []), ...user.completedEpisodes];
 }
 
-// Record only successful playback grants that affect the next episode.
+// A short series may require a playback grant as early as episode one.
 exports.recordStart = async function recordStart(user, episode) {
-  if (episode.episodeNumber < freeEpisodes || user.startedEpisodes?.includes(episode._id)) return;
+  if (user.startedEpisodes?.includes(episode._id)) return;
   await User.updateOne({ _id: user._id }, { $addToSet: { startedEpisodes: episode._id } });
 };
 
 // Check publication before granting access or applying a payment.
 async function checkEpisode(user, episodeId, episode) {
   const item = episode || await Episode.findOne({ _id: episodeId, status: 'ready' });
-  if (!item?.hlsPath || !Number.isInteger(item.episodeNumber) || item.episodeNumber < 1 ||
+  if (!item?.hlsPath || item.status !== 'ready' || !Number.isInteger(item.episodeNumber) || item.episodeNumber < 1 ||
       !await Drama.exists({ _id: item.dramaId, status: 'published' })) {
     throw new ApiError('Episode unavailable.', 404, 'EPISODE_NOT_READY');
   }
-  if (item.episodeNumber <= freeEpisodes || user.unlocks.includes(item._id)) return true;
+  if (item.episodeNumber === 1 || user.unlocks.includes(item._id)) return true;
+  if (item.episodeNumber <= maxFreeEpisodes && item.episodeNumber <= await freeEpisodeLimit(item.dramaId)) return true;
   if (!await Episode.exists({
     dramaId: item.dramaId, episodeNumber: item.episodeNumber - 1, _id: { $in: startedIds(user) },
   })) throw new ApiError('Start episode ' + (item.episodeNumber - 1) + ' first.', 403, 'PREVIOUS_EPISODE_REQUIRED');
@@ -67,11 +80,12 @@ exports.episodeAccess = async function episodeAccess(user, { id: dramaId }) {
   if (!await Drama.exists({ _id: dramaId, status: 'published' })) {
     throw new ApiError('Drama was not found.', 404, 'DRAMA_NOT_FOUND');
   }
-  const started = await Episode.distinct('episodeNumber', {
-    dramaId, _id: { $in: startedIds(user) },
-  });
+  const [freeEpisodes, started] = await Promise.all([
+    freeEpisodeLimit(dramaId),
+    Episode.distinct('episodeNumber', { dramaId, _id: { $in: startedIds(user) } }),
+  ]);
   const episodes = await Episode.find({
-    dramaId, status: 'ready', hlsPath: { $type: 'string', $ne: '' },
+    ...playableEpisodes(dramaId),
     $or: [{ episodeNumber: { $gte: 1, $lte: freeEpisodes } }, { _id: { $in: user.unlocks } },
       { episodeNumber: { $in: started.map(number => number + 1) } }],
   }).select('episodeNumber').sort({ episodeNumber: 1 }).lean();
@@ -80,7 +94,7 @@ exports.episodeAccess = async function episodeAccess(user, { id: dramaId }) {
     ? episodes.filter(item => item.episodeNumber > freeEpisodes && !user.unlocks.includes(item._id))
       .map(item => item.episodeNumber)
     : [];
-  return { eligible, requiresUnlock };
+  return { eligible, requiresUnlock, freeEpisodes };
 };
 
 // Let guests preview only the available passes before signing in.
@@ -102,7 +116,7 @@ exports.list = async function list(user) {
     ['invite', 'share'].includes(task.builtin) || social.validLink(task.url));
   return { canPurchase: user.type === 'registered', products: social.catalogue(config, user), vipStartedAt: isVip(user) ? user.vipStartedAt ?? null : null,
     vipUntil: isVip(user) ? user.vipUntil : null,
-    purchaseCount: user.purchaseIds?.length || 0, userId: user.id, coins: user.coins, price, freeEpisodes, ads,
+    purchaseCount: user.purchaseIds?.length || 0, userId: user.id, coins: user.coins, price, freeEpisodes: maxFreeEpisodes, ads,
     feedbackCoins: feedbackReward(user), checkin: wallet.checkin, tasks: [...socialTasks, ...available], ...schedule,
     unlocks: user.unlocks, watched: user.adReceipts.map(receipt => receipt.episodeId) };
 };
@@ -164,8 +178,9 @@ exports.removeLink = social.removeLink;
 exports.savePrices = social.savePrices;
 
 // Return the editable catalogue to super admins.
-exports.dashboard = async function dashboard() {
-  return { tasks: await Task.find().sort({ _id: 1 }), ...await social.dashboard() };
+exports.dashboard = async function dashboard(_admin, { q } = {}) {
+  const [tasks, settings] = await Promise.all([Task.find(adminSearch(Task, q)).sort({ _id: 1 }), social.dashboard(q)]);
+  return { tasks, ...settings };
 };
 
 // Publish a new offer to viewers.

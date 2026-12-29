@@ -1,4 +1,5 @@
 const { Task } = require('../models/RewardTask');
+const { indexValues } = require('../models/adminSearch');
 const User = require('../models/User');
 const { ApiError } = require('../middleware/errorHandler');
 
@@ -13,7 +14,8 @@ const defaults = definitions.map(([builtin, title, coins, kind = 'manual']) => (
 // Concurrent starts only insert missing records. Never reset an edited payout.
 async function installRewards() {
   await Task.bulkWrite(defaults.map(task => ({
-    updateOne: { filter: { _id: task._id }, update: { $setOnInsert: task }, upsert: true, timestamps: false },
+    updateOne: { filter: { _id: task._id }, update: { $setOnInsert: { ...task, ...indexValues(task, ['title']) } },
+      upsert: true, timestamps: false },
   })));
 }
 

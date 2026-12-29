@@ -8,7 +8,7 @@ const User = require('../src/models/User');
 const OfferHistory = require('../src/models/OfferHistory');
 const Episode = require('../src/models/Episode');
 const Drama = require('../src/models/Drama');
-const { EpisodeLike, EpisodeComment } = require('../src/models/EpisodeSocial');
+const { EpisodeLike } = require('../src/models/EpisodeSocial');
 const { productsFor, receivePurchase } = require('../src/services/purchase.service');
 const { returningViewer } = require('../src/services/offerHistory.service');
 const { resumeDeletions } = require('../src/services/accountDeletion.service');
@@ -58,7 +58,6 @@ test('deletion revokes sessions, removes personal records and blocks welcome off
   const episode = await Episode.create({ dramaId: drama.id, status: 'ready', episodeNumber: 1, hlsPath: 'a/master.m3u8' });
   const episodeId = episode.id;
   await EpisodeLike.create({ userId, episodeId });
-  await EpisodeComment.create({ userId, episodeId, text: 'Private draft' });
   await client.post(auth + 'password/request').send({ email }).expect(202);
   await client.delete(me).set('Authorization', token).send({ ...body, confirm: false }).expect(400);
   await client.delete(me).set('Authorization', token).send({ ...body, currentPassword: 'wrong' }).expect(400);
@@ -66,7 +65,6 @@ test('deletion revokes sessions, removes personal records and blocks welcome off
   await client.delete(me).set('Authorization', token).send(body).expect(204);
   assert.equal(await User.findById(userId), null);
   assert.equal(await EpisodeLike.countDocuments({ userId }), 0);
-  assert.equal(await EpisodeComment.countDocuments({ userId }), 0);
   assert.equal(await require('../src/models/OtpCode').countDocuments({ email: 'password:' + email }), 0);
   assert.equal(await require('../src/models/RefreshToken').countDocuments({ userId }), 0);
   await client.get(me).set('Authorization', token).expect(401);

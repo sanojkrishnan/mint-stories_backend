@@ -16,7 +16,7 @@ test('guest episode access, wallet and social permissions', async () => {
   const user = await User.create({ type: 'guest' });
   const auth = 'Bearer ' + createAccessToken(user);
   const drama = await Drama.create({ title: 'Guest', status: 'published' });
-  const episodes = await Episode.insertMany(Array.from({ length: 11 }, (_, index) => ({
+  const episodes = await Episode.insertMany(Array.from({ length: 30 }, (_, index) => ({
     dramaId: drama.id, episodeNumber: index + 1, status: 'ready', hlsPath: 'a/master.m3u8',
   })));
   const path = '/api/v1/episodes/' + episodes[9].id;
@@ -27,7 +27,6 @@ test('guest episode access, wallet and social permissions', async () => {
   await User.updateOne({ _id: user.id }, { previews: episodes.map(item => item._id) });
   await request(app).get('/api/v1/episodes/' + opener.id + '/play').set('Authorization', auth).expect(200);
   await request(app).put(path + '/like').set('Authorization', auth).expect(200);
-  await request(app).post(path + '/comments').set('Authorization', auth).send({ text: 'Test' }).expect(201);
   await request(app).post('/api/v1/favorites/' + drama.id).set('Authorization', auth).expect(200);
   const wallet = '/api/v1/rewards';
   const initial = (await request(app).get(wallet).set('Authorization', auth).expect(200)).body.data;
@@ -42,7 +41,7 @@ test('guest episode access, wallet and social permissions', async () => {
   await request(app).post(wallet + '/unlock').set('Authorization', auth).send(paid).expect(200);
   await request(app).get('/api/v1/episodes/' + paid.episodeId + '/play').set('Authorization', auth).expect(200);
   assert.equal((await User.findById(user.id)).coins, 5);
-  const extra = await Episode.create({ dramaId: drama.id, episodeNumber: 12, status: 'ready', hlsPath: 'a/master.m3u8' });
+  const extra = episodes[11];
   for (let index = 0; index < initial.ads; index++) {
     await rewards.rewardAd({ kind: 'episode', id: extra.id, userId: user.id, transaction: 'guest-' + index });
   }

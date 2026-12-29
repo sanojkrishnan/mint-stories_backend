@@ -12,7 +12,7 @@ const EpisodeView = require('../src/models/EpisodeView');
 const Quality = require('../src/models/SeriesQuality');
 const Progress = require('../src/models/EpisodeProgress');
 const { Claim, Invitation } = require('../src/models/RewardTask');
-const { EpisodeLike, EpisodeComment, EpisodeShare } = require('../src/models/EpisodeSocial');
+const { EpisodeLike, EpisodeShare } = require('../src/models/EpisodeSocial');
 const { PushDevice } = require('../src/models/Release');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
@@ -45,7 +45,6 @@ for (const contact of [{ email: 'member@example.com' }, { phone: '+919900001234'
     await History.create({ userId, dramaId, lastEpisodeNumber: 9, positionSeconds: 4 });
     await EpisodeLike.create({ userId, episodeId });
     await EpisodeLike.create({ userId: member._id, episodeId });
-    await EpisodeComment.create({ userId, episodeId, text: 'Great story' });
     await EpisodeShare.create({ userId, episodeId, day: new Date() });
     await Progress.create({ userId, episodeId, playbackId: userId });
     await EpisodeView.create({ _id: userId + '/' + episodeId, userId, playbackId: userId });
@@ -68,7 +67,7 @@ for (const contact of [{ email: 'member@example.com' }, { phone: '+919900001234'
     for (const key of ['startedEpisodes', 'completedEpisodes', 'unlocks', 'completedTasks', 'openedReleases', 'adReceipts']) {
       assert.equal(account[key].length, 1, key);
     }
-    for (const model of [Favorite, History, EpisodeLike, EpisodeShare, EpisodeComment,
+    for (const model of [Favorite, History, EpisodeLike, EpisodeShare,
       Progress, Quality, Claim, Invitation, PushDevice, EpisodeView]) {
       assert.equal(await model.countDocuments({ userId }), 0, model.modelName);
       assert.equal(await model.countDocuments({ userId: member.id }), 1, model.modelName);
@@ -88,12 +87,12 @@ test('interrupted transfer resumes after wallet commit', async () => {
     passwordHash: await auth.passwords.hashPassword(password) });
   const guest = await User.create({ type: 'guest', coins: 4 });
   await Favorite.create({ userId: guest.id, dramaId: new Types.ObjectId() });
-  const original = EpisodeComment.updateMany;
+  const original = PushDevice.updateMany;
   try {
-    EpisodeComment.updateMany = async () => { throw new Error('Interrupted'); };
+    PushDevice.updateMany = async () => { throw new Error('Interrupted'); };
     await assert.rejects(mergeGuest(guest, member), /Interrupted/);
   } finally {
-    EpisodeComment.updateMany = original;
+    PushDevice.updateMany = original;
   }
   assert.ok(await User.exists({ _id: guest.id, deletionPending: true }));
   await client.post('/api/v1/auth/password/login').send({ email, password }).expect(200);

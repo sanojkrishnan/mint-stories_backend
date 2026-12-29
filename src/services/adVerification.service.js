@@ -9,7 +9,7 @@ let pendingKeys;
 // Fetch once for concurrent callbacks and cache only a usable provider response.
 async function loadKeys() {
   try {
-    const response = await fetch(providers.adKeysUrl, {
+    const response = await fetch(environment.adKeysUrl, {
       redirect: 'error', signal: AbortSignal.timeout(environment.adKeysTimeoutMs),
     });
     if (!response.ok) throw new Error();
@@ -17,7 +17,7 @@ async function loadKeys() {
     if (!Array.isArray(result?.keys) || !result.keys.length ||
         !result.keys.every(item => item?.keyId != null && typeof item.pem === 'string')) throw new Error();
     keys = result.keys;
-    expires = Date.now() + providers.adKeysCacheMs;
+    expires = Date.now() + environment.adKeysCacheMs;
   } catch {
     throw new ApiError('Verification unavailable.', 503, 'VERIFICATION_UNAVAILABLE');
   }

@@ -70,7 +70,7 @@ function mountResourceRoutes(router, path, resource, bodySchema, requiredFields,
       dramaId: Joi.string().hex().length(24),
       order: Joi.string().valid('asc', 'desc'),
     }),
-    categories: pageQuerySchema,
+    categories: pageQuerySchema.keys({ q: Joi.string().trim().max(200) }),
   };
   router.get(path, requireAdmin, validateAdminQuery(filters[resource]), controller.list(resource));
   router.post(

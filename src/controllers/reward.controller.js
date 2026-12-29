@@ -11,15 +11,15 @@ const verifyAd = require('../services/adVerification.service');
 
 // Preserve the number array for older clients while exposing pending payments.
 exports.episodeAccess = async function episodeAccess(request, response) {
-  const { eligible, requiresUnlock } = await service.episodeAccess(request.user, request.validatedParams);
-  response.json({ success: true, data: eligible, requiresUnlock });
+  const { eligible, requiresUnlock, freeEpisodes } = await service.episodeAccess(request.user, request.validatedParams);
+  response.json({ success: true, data: eligible, requiresUnlock, freeEpisodes });
 };
 
 // Dispatch a validated wallet or administration operation.
 exports.handle = function handle(operation) {
   // Wrap results in the common API envelope.
   return async function respond(request, response) {
-    const data = await service[operation](request.user || request.admin, request.validatedBody, request.validatedParams);
+    const data = await service[operation](request.user || request.admin, request.validatedBody ?? request.validatedQuery, request.validatedParams);
     response.json({ success: true, data });
   };
 };

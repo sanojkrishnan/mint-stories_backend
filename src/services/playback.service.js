@@ -74,7 +74,7 @@ function createPlaybackService({
     await recordStart(request.user, episode);
     return { url, playbackId, vipStartedAt: vip ? request.user.vipStartedAt ?? null : null,
       vipUntil: vip ? request.user.vipUntil : null,
-      allowBanner: request.user.type === 'registered' && !vip, quality, preferred, qualities: available, expiresAt: new Date(expiresAt * 1000).toISOString() };
+      allowBanner: false, quality, preferred, qualities: available, expiresAt: new Date(expiresAt * 1000).toISOString() };
   }
 
   /** Streams a signed HLS asset, rewriting manifest references to signed URLs. */

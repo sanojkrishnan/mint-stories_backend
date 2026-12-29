@@ -1,14 +1,14 @@
 const User = require('../models/User');
 const OtpCode = require('../models/OtpCode');
 const { Claim, Invitation } = require('../models/RewardTask');
-const { EpisodeLike, EpisodeShare, EpisodeComment } = require('../models/EpisodeSocial');
+const { EpisodeLike, EpisodeShare } = require('../models/EpisodeSocial');
 const { PushDevice } = require('../models/Release');
 const { matches } = require('./password.service');
 const { ApiError } = require('../middleware/errorHandler');
 const offers = require('./offerHistory.service');
 
 const related = [require('../models/EpisodeView'), require('../models/RefreshToken'), Claim, Invitation, EpisodeLike, EpisodeShare,
-  EpisodeComment, PushDevice, require('../models/Favorite'), require('../models/WatchHistory'),
+  PushDevice, require('../models/Favorite'), require('../models/WatchHistory'),
   require('../models/EpisodeProgress'), require('../models/SeriesQuality')];
 
 // Keep the account disabled and its contact reserved until all cleanup completes.

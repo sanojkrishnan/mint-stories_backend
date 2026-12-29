@@ -20,6 +20,7 @@ const link = new mongoose.Schema({
 }, { timestamps: true });
 link.index({ queue: 1, url: 1 }, { unique: true });
 link.index({ queue: 1, active: 1, _id: 1 });
+require('./adminSearch').addSearchFields(link, ['url'], { active: 1, _id: 1 });
 
 exports.Settings = mongoose.model('RewardSettings', settings);
 exports.Link = mongoose.model('RewardLink', link);

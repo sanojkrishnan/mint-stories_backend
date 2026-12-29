@@ -25,6 +25,9 @@ dramaSchema.index({ status: 1, latestReleaseAt: -1, _id: -1 });
 dramaSchema.index({ status: 1, categoryIds: 1, latestReleaseAt: -1, _id: -1 });
 dramaSchema.index({ status: 1, titleKeys: 1, latestReleaseAt: -1, _id: -1 });
 dramaSchema.index({ status: 1, tagKeys: 1, latestReleaseAt: -1, _id: -1 });
+// Admin searches can span all publication states.
+dramaSchema.index({ titleKeys: 1, createdAt: -1, _id: -1 });
+dramaSchema.index({ tagKeys: 1, createdAt: -1, _id: -1 });
 
 // Exclude internal search data from newly created documents too.
 dramaSchema.set('toJSON', { transform(document, data) {

@@ -1,3 +1,4 @@
+const { validateAdminQuery } = require('../validators/admin.validator');
 const express = require('express');
 const Joi = require('joi');
 const { createAdminAuthMiddleware } = require('../middleware/adminAuth.middleware');
@@ -27,7 +28,7 @@ module.exports = function rewardRoutes(userModel, AdminUserModel) {
   router.post('/rewards/claim', viewer, validateUserBody(Joi.object({
     taskId: identifier, queue, opened: Joi.boolean().strict().valid(true).required(),
   })), handle('submit'));
-  router.get('/admin/rewards', admin, handle('dashboard'));
+  router.get('/admin/rewards', admin, validateAdminQuery(Joi.object({ q: Joi.string().trim().max(200) })), handle('dashboard'));
   router.post('/admin/rewards/tasks', admin, validateUserBody(Joi.object({
     title: Joi.string().trim().max(100).required(), kind: Joi.string().valid('manual', 'ad').required(),
     url: Joi.string().uri({ scheme: ['https'] }).max(500), coins: coins.required(),

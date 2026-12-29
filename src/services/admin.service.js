@@ -1,3 +1,4 @@
+const { adminSearch } = require('./catalogueSearch.service');
 const releases = require('./release.service');
 const AdminUser = require('../models/AdminUser');
 const Drama = require('../models/Drama');
@@ -26,12 +27,12 @@ function createAdminService({
     let sort = { createdAt: -1, _id: -1 };
     if (model === DramaModel) {
       if (status) filter.status = status;
-      if (q) {
-        const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-        filter.$or = [{ title: pattern }, { tags: pattern }];
-      }
+      Object.assign(filter, adminSearch(Drama, q));
     }
-    if (model === CategoryModel) sort = { sortOrder: 1, name: 1, _id: 1 };
+    if (model === CategoryModel) {
+      Object.assign(filter, adminSearch(Category, q));
+      sort = { sortOrder: 1, name: 1, _id: 1 };
+    }
     if (model === EpisodeModel) {
       if (dramaId) filter.dramaId = dramaId;
       sort = { episodeNumber: order === 'desc' ? -1 : 1, _id: 1 };

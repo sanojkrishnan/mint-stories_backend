@@ -1,4 +1,6 @@
 const { Link, Settings } = require('../models/RewardSettings');
+const { indexValues } = require('../models/adminSearch');
+const { adminSearch } = require('./catalogueSearch.service');
 const User = require('../models/User');
 const { ApiError } = require('../middleware/errorHandler');
 const { today } = require('./builtinRewards.service');
@@ -73,10 +75,10 @@ async function socialWallet(user, config) {
 }
 
 // Include active links in publication order for administrators.
-async function dashboard() {
+async function dashboard(query) {
   const config = await settings();
   return { video: config.video, follow: config.follow, products: catalogue(config),
-    links: await Link.find({ active: true }).sort('_id').lean() };
+    links: await Link.find({ active: true, ...adminSearch(Link, query) }).sort('_id').lean() };
 }
 
 // Append batches in order and preserve prior completions when restoring links.
@@ -84,7 +86,8 @@ async function saveQueue(admin, { queue, coins, limit, urls }) {
   if (urls.some(url => !validLink(url))) throw new ApiError('Use HTTPS links excluding TikTok.', 400);
   const links = new Set(urls.map(url => new URL(url).href));
   if (links.size) await Link.bulkWrite([...links].map(url => ({
-    updateOne: { filter: { queue, url }, update: { $setOnInsert: { _id: new Link()._id }, $set: { active: true } }, upsert: true },
+    updateOne: { filter: { queue, url }, update: { $setOnInsert: { _id: new Link()._id },
+      $set: { active: true, ...indexValues({ url }, ['url']) } }, upsert: true },
   })));
   await Settings.updateOne({ _id: 'store' }, { $set: { [queue]: { coins, limit } } }, { upsert: true });
   return { saved: true };

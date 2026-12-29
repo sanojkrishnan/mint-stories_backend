@@ -3,7 +3,7 @@ const WatchHistory = require('../models/WatchHistory');
 const SeriesQuality = require('../models/SeriesQuality');
 const EpisodeProgress = require('../models/EpisodeProgress');
 const EpisodeView = require('../models/EpisodeView');
-const { EpisodeLike, EpisodeShare, EpisodeComment } = require('../models/EpisodeSocial');
+const { EpisodeLike, EpisodeShare } = require('../models/EpisodeSocial');
 const { Claim, Invitation } = require('../models/RewardTask');
 const { PushDevice } = require('../models/Release');
 
@@ -56,7 +56,7 @@ async function transferViews(guestId, memberId) {
 
 // Every step can resume after a partial write on standalone MongoDB.
 async function transferGuestRecords(guestId, memberId) {
-  for (const model of [EpisodeComment, PushDevice, EpisodeProgress]) {
+  for (const model of [PushDevice, EpisodeProgress]) {
     await model.updateMany({ userId: guestId }, { $set: { userId: memberId } }, { timestamps: false });
   }
   for (const [model, ...fields] of [

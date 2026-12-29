@@ -10,5 +10,6 @@ const categorySchema = new mongoose.Schema({
 categorySchema.index({ slug: 1 }, { unique: true });
 
 categorySchema.index({ isActive: 1, sortOrder: 1, name: 1, _id: 1 });
+require('./adminSearch').addSearchFields(categorySchema, ['name', 'slug'], { sortOrder: 1, name: 1, _id: 1 });
 
 module.exports = mongoose.model('Category', categorySchema);

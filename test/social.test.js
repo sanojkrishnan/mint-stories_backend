@@ -5,14 +5,13 @@ const app = require('../src/app');
 const User = require('../src/models/User');
 const Drama = require('../src/models/Drama');
 const Episode = require('../src/models/Episode');
-const { EpisodeComment } = require('../src/models/EpisodeSocial');
 const { createAccessToken } = require('../src/services/token.service');
 const { useAnalyticsDatabase } = require('../test-support/analyticsDatabase');
 
 useAnalyticsDatabase();
 
 // Exercise authenticated interactions and visibility across viewers and episodes.
-test('episode interactions preserve privacy, counts and cursor order', async () => {
+test('episode interactions preserve privacy and counts', async () => {
   const user = await User.create({ type: 'registered', displayName: 'Sam' });
   const token = 'Bearer ' + createAccessToken(user);
   const guest = 'Bearer ' + createAccessToken(await User.create({ type: 'guest' }));
@@ -41,21 +40,11 @@ test('episode interactions preserve privacy, counts and cursor order', async () 
   assert.equal(next.body.data.favorite, true);
   assert.equal(next.body.data.likeCount, 0);
   await client.delete(path + '/like').set('Authorization', token).expect(200);
-  for (const text of ['  ', 'a'.repeat(501)]) {
-    await client.post(path + '/comments').set('Authorization', token).send({ text }).expect(400);
-  }
-  await client.post(path + '/comments').set('Authorization', token).send({ text: ' Hello ' }).expect(201);
-  await EpisodeComment.insertMany(Array(20).fill({ userId: user._id, episodeId: first._id, text: 'More' }));
-  const page = await client.get(path + '/comments').set('Authorization', guest).expect(200);
-  assert.equal(page.body.data.items.length, 20);
-  const older = await client.get(path + '/comments?before=' + page.body.data.next).set('Authorization', guest).expect(200);
-  const [comment] = older.body.data.items;
-  assert.equal(comment.author, 'Sam');
-  assert.equal(comment.text, 'Hello');
-  assert.equal(comment.userId, undefined);
+  await client.get(path + '/comments').set('Authorization', guest).expect(404);
+  await client.post(path + '/comments').set('Authorization', token).send({ text: 'Test' }).expect(404);
   const state = await client.get(path + '/social').set('Authorization', token).expect(200);
   assert.equal(state.body.data.likeCount, 0);
-  assert.equal(state.body.data.commentCount, 21);
+  assert.equal('commentCount' in state.body.data, false);
   await Drama.updateOne({}, { status: 'hidden' });
   await client.put(path + '/like').set('Authorization', token).expect(404);
 });
