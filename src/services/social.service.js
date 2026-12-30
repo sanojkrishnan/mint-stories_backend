@@ -1,3 +1,4 @@
+const User = require('../models/User');
 ﻿const { seriesEngagement } = require('./seriesEngagement.service');
 const { createUserService } = require('./user.service');
 const { addFavorite } = createUserService();
@@ -18,7 +19,7 @@ async function getPublishedDrama(episodeId) {
 // Load public counts and viewer-specific selections.
 async function getSocialState(episodeId, user, started = false) {
   const drama = await getPublishedDrama(episodeId);
-  if (started) await addFavorite(user._id, drama._id, true);
+  if (started) await saveAfterSecondEpisode(user, drama._id, episodeId);
   const [counts, liked, likeCount, favorite] = await Promise.all([
     seriesEngagement(drama._id),
     EpisodeLike.exists({ episodeId, userId: user._id }),
@@ -49,3 +50,17 @@ async function recordShare(episodeId, userId) {
 }
 
 module.exports = { getSocialState, setLike, recordShare };
+
+// Count distinct rendered episodes, excluding playlist requests and retries.
+async function saveAfterSecondEpisode(user, dramaId, episodeId) {
+  const viewer = user.renderedEpisodes?.includes(episodeId) ? user : await User.findOneAndUpdate(
+    { _id: user._id, deletionPending: { $ne: true } },
+    { $addToSet: { renderedEpisodes: episodeId } },
+    { returnDocument: 'after', projection: { renderedEpisodes: 1 } },
+  );
+  if (!viewer || viewer.renderedEpisodes.length < 2) return;
+  const previous = await Episode.exists({
+    dramaId, _id: { $in: viewer.renderedEpisodes, $ne: episodeId },
+  });
+  if (previous) await addFavorite(user._id, dramaId, true);
+}

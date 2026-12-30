@@ -17,10 +17,8 @@ function productionSettings(config, origins) {
   if (!origins.length) throw new Error('Missing CORS_ORIGINS');
   for (const origin of origins) secureAddress(origin, 'CORS_ORIGINS', true);
   secureAddress(config.API_PUBLIC_BASE_URL, 'API_PUBLIC_BASE_URL');
-  secureAddress(config.OTP_DELIVERY_URL, 'OTP_DELIVERY_URL');
-  if (!config.OTP_DELIVERY_TOKEN?.trim()) throw new Error('Missing OTP_DELIVERY_TOKEN');
   const secrets = [config.JWT_ACCESS_SECRET, config.JWT_ADMIN_SECRET,
-    config.OTP_HASH_SECRET, config.PLAYBACK_SIGNING_SECRET, config.OFFER_HISTORY_SECRET];
+    config.PLAYBACK_SIGNING_SECRET, config.OFFER_HISTORY_SECRET];
   if (new Set(secrets).size !== secrets.length || secrets.some(key => new Set(key).size < 10)) {
     throw new Error('Use independent random signing secrets');
   }

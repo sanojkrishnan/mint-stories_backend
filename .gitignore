@@ -8,3 +8,6 @@ local-video/
 local-covers/
 *.log
 .DS_Store
+
+/logs/*
+!/logs/.gitkeep

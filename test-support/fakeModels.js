@@ -2,7 +2,6 @@
 function createFakeModels() {
   const users = [];
   const refreshTokens = [];
-  const otpCodes = [];
   let nextId = 1;
 
   /** Builds a plain user record with a save method for upgrade-flow tests. */
@@ -107,78 +106,9 @@ function createFakeModels() {
     },
   };
 
-  const OtpCodeModel = {
-    /** Removes fake OTP records matching the supplied query. */
-    async deleteMany(query) {
-      const beforeCount = otpCodes.length;
-      for (let index = otpCodes.length - 1; index >= 0; index -= 1) {
-        const code = otpCodes[index];
-        const emailMatches = code.email === query.email;
-        const hashMatches = !query.codeHash || code.codeHash === query.codeHash;
-        if (emailMatches && hashMatches) {
-          otpCodes.splice(index, 1);
-        }
-      }
-      return { deletedCount: beforeCount - otpCodes.length };
-    },
-    /** Creates and stores one fake OTP record. */
-    async create(attributes) {
-      const code = { _id: String(nextId), attempts: 0, ...attributes };
-      nextId += 1;
-      otpCodes.push(code);
-      return code;
-    },
-
-    /** Atomically increments attempts for one valid and unexpired fake OTP. */
-    async findOneAndUpdate(query, update) {
-      let code = null;
-      for (const record of otpCodes) {
-        const isEligible = record.email === query.email
-          && record.expiresAt > query.expiresAt.$gt
-          && record.attempts < query.attempts.$lt;
-        const isNewer = !code || record.expiresAt > code.expiresAt;
-
-        if (isEligible && isNewer) {
-          code = record;
-        }
-      }
-
-      if (!code) {
-        return null;
-      }
-
-      code.attempts += update.$inc.attempts;
-      return code;
-    },
-
-    /** Consumes a fake OTP only when its attempt state has not changed. */
-    async deleteOne(query) {
-      let index = -1;
-      for (let codeIndex = 0; codeIndex < otpCodes.length; codeIndex += 1) {
-        const code = otpCodes[codeIndex];
-        if (
-          code._id === query._id
-          && code.expiresAt > query.expiresAt.$gt
-          && code.attempts === query.attempts
-          && code.codeHash === query.codeHash
-        ) {
-          index = codeIndex;
-          break;
-        }
-      }
-
-      if (index < 0) {
-        return { deletedCount: 0 };
-      }
-
-      otpCodes.splice(index, 1);
-      return { deletedCount: 1 };
-    },
-  };
-
   // In-memory auth fixtures start with no deleted identities.
   const OfferHistoryModel = { async exists() { return null; } };
-  return { UserModel, RefreshTokenModel, OtpCodeModel, OfferHistoryModel, users, refreshTokens, otpCodes };
+  return { UserModel, RefreshTokenModel, OfferHistoryModel, users, refreshTokens };
 }
 
 module.exports = { createFakeModels };

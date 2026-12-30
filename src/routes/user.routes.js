@@ -27,7 +27,7 @@ function createUserRoutes({ userService = createUserService(), userModel = User 
   router.get('/me', requireAuth, controller.getProfile);
   router.delete('/me', requireAuth, registered, rateLimit({ windowMs: requestWindowMs, limit: requestLimits.deleteAccount }),
     validateUserBody(Joi.object({
-      currentPassword: Joi.string().max(128).required(),
+      providerToken: Joi.string().max(8192).required(),
       installationId: Joi.string().guid({ version: 'uuidv4' }).required(),
       confirm: Joi.boolean().strict().valid(true).required(),
     }).required()), controller.deleteAccount);

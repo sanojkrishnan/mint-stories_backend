@@ -74,6 +74,7 @@ function createApp(options = {}) {
     storageService,
   });
 
+  app.use(require('./services/activityLog.service').requestLogger());
   app.use(helmet());
   require('./middleware/security').installSecurity(app, environment);
   app.use('/api/v1/admin', cors({ origin: environment.corsOrigins, credentials: true, maxAge: 600 }));

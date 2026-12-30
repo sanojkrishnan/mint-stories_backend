@@ -143,13 +143,20 @@ test('authenticated store grants are atomic', async () => {
 });
 
 // Duplicate signed deliveries cannot earn a second daily award.
-test('one ad check-in per UTC day', async () => {
+test('free check-in and two optional matching ads per UTC day', async () => {
   await installRewards();
   const user = await User.create({ type: 'registered' });
   const ad = { kind: 'checkin', userId: user.id, transaction: 'check', id: today() };
   await rewards.rewardAd({ ...ad, id: '2020-01-01' });
   assert.equal((await User.findById(user.id)).coins, 0);
-  await Promise.all([rewards.rewardAd(ad), rewards.rewardAd(ad)]);
+  await rewards.rewardAd(ad);
+  await rewards.checkin(user);
+  await Promise.all(['one', 'one', 'two', 'three'].map(transaction => rewards.rewardAd({ ...ad, transaction })));
+  const completed = await User.findById(user.id);
+  assert.equal(completed.coins, 0);
+  assert.equal(completed.pendingRewards.length, 3);
+  assert.ok(completed.pendingRewards.every(item => item.coins === 10));
+  await rewards.collect(completed, { rewardId: completed.pendingRewards[0].id });
   assert.equal((await User.findById(user.id)).coins, 10);
 });
 

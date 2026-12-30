@@ -13,13 +13,12 @@ const welcome = { ...weekly, id: 'mint_vip_weekly_welcome', price: 399 };
 const payouts = [10, 10, 20, 20, 25, 30, 50];
 const definitions = [
   ...payouts.map((coins, index) => ['day' + (index + 1), 'Daily check-in ' + (index + 1), coins, 'checkin']),
-  ['bonus', 'Watch a bonus ad', 30, 'ad'],
+  ['bonus', 'Watch a bonus ad', 7, 'ad'],
   ['telegram', 'Join our Telegram channel', 30],
-  ['video', 'Watch rewarded videos', 20, 'ad'],
   ['facebook', 'Follow Mint Stories on Facebook', 20],
   ['youtube', 'Subscribe to Mint Stories on YouTube', 20],
   ['instagram', 'Follow Mint Stories on Instagram', 20],
-  ['invite', 'Invite friends today', 500],
+  ['invite', 'Invite friends', 500],
   ['share', 'Share Mint Stories with friends', 30],
 ];
 
@@ -30,8 +29,8 @@ module.exports = {
   price: 20,
   signupCoins: 100,
   feedbackCoins: 20,
-  dailyVideos: 30,
+  dailyVideos: 10, bonusMax: 7, checkinAds: 2, episodeLimit: 10,
   socialCooldownMs: 120000,
   socialCoins: 4,
-  socialLimit: 8,
+  socialLimit: 10,
 };

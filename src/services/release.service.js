@@ -1,3 +1,4 @@
+const { log, failure } = require('./activityLog.service');
 const { environment } = require('../config/env');
 const providers = require('../config/providers');
 const { Release, PushDevice } = require('../models/Release');
@@ -48,9 +49,14 @@ exports.publish = async function publish(document, episode = false) {
     if (episode) await Drama.updateOne({ _id: drama._id }, { $max: { latestReleaseAt: new Date() } });
     const title = episode ? 'New episode' : 'New series';
     const body = drama.title + (episode ? ' - Episode ' + document.episodeNumber : '');
-    void broadcast(title, body, drama.id, String(result.upsertedId)).catch(() => console.warn('Release push delivery failed.'));
+    void broadcast(title, body, drama.id, String(result.upsertedId))
+      .then(() => log('release.broadcast.complete'))
+      .catch(error => { void failure('release.broadcast.failed', error); console.warn('Release push delivery failed.'); });
   } catch (error) {
-    if (error.code !== 11000) console.warn('Could not record release.');
+    if (error.code !== 11000) {
+      void failure('release.record.failed', error);
+      console.warn('Could not record release.');
+    }
   }
 };
 

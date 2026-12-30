@@ -1,3 +1,4 @@
+const { pendingReward } = require('./rewardCollection.service');
 const { Link, Settings } = require('../models/RewardSettings');
 const { indexValues } = require('../models/adminSearch');
 const { adminSearch } = require('./catalogueSearch.service');
@@ -6,12 +7,14 @@ const { ApiError } = require('../middleware/errorHandler');
 const { today } = require('./builtinRewards.service');
 const { products, welcome, productsFor } = require('./purchase.service');
 
-const { socialCooldownMs } = require('../config/rewards');
-const queues = ['video', 'follow'];
+const { socialCooldownMs, socialLimit } = require('../config/rewards');
+const queues = ['video', 'follow', 'subscribe'];
 
 // Resolve defaults without needing seed data.
 async function settings() {
-  return await Settings.findById('store') || new Settings({ _id: 'store' });
+  const config = await Settings.findById('store') || new Settings({ _id: 'store' });
+  for (const queue of queues) config[queue].limit = socialLimit;
+  return config;
 }
 
 // Accept HTTPS destinations without credentials and exclude TikTok subdomains.
@@ -39,13 +42,14 @@ async function nextTask(user, queue, config, now) {
   const { coins, limit } = config[queue];
   const progress = user.social?.[queue];
   const count = progress?.day === today(now) ? progress.count : 0;
-  const link = await Link.findOne({ queue, active: true, _id: { $nin: user.completedTasks } }).sort('_id');
-  if (!link) return {};
+  const ids = progress?.day === today(now) ? progress.ids ?? [] : [];
+  const link = await Link.findOne({ queue, active: true, _id: { $nin: ids } }).sort('_id');
+  if (!link) return { empty: { queue, count, limit } };
   const midnight = Date.parse(today(now)) + 86400000;
   const available = Math.max(count >= limit ? midnight : 0, progress?.next?.getTime() || 0);
   if (available > now) return { wait: { queue, count, limit, available } };
   const host = new URL(link.url).hostname.replace(/^www\./, '');
-  const title = (queue === 'video' ? 'Watch video' : 'Subscribe or follow') + ' - ' + host;
+  const title = (queue === 'video' ? 'Watch video' : queue === 'subscribe' ? 'Subscribe' : 'Follow') + ' - ' + host;
   return { task: { _id: link.id, title, queue, kind: 'manual', url: link.url, coins, count, limit } };
 }
 
@@ -56,11 +60,11 @@ async function completeLink(user, taskId, queue) {
   if (task?._id !== taskId) throw new ApiError('Refresh rewards for the next available link.', 409);
   const key = 'social.' + queue;
   const result = await User.updateOne({
-    _id: user._id, deletionPending: { $ne: true }, completedTasks: { $ne: taskId },
+    _id: user._id, deletionPending: { $ne: true },
     [key + '.next']: user.social?.[queue]?.next ?? null,
   }, {
-    $inc: { coins: task.coins }, $addToSet: { completedTasks: taskId },
-    $set: { [key]: { day: today(now), count: task.count + 1, next: new Date(now + socialCooldownMs) } },
+    $push: { pendingRewards: pendingReward(task) },
+    $set: { [key]: { day: today(now), ids: [...(task.count ? user.social[queue].ids ?? [] : []), taskId], count: task.count + 1, next: new Date(now + socialCooldownMs) } },
   });
   if (!result.modifiedCount) throw new ApiError('Task already completed.', 409);
   return { coins: task.coins };
@@ -70,26 +74,26 @@ async function completeLink(user, taskId, queue) {
 async function socialWallet(user, config) {
   const now = Date.now();
   const entries = await Promise.all(queues.map(queue => nextTask(user, queue, config, now)));
-  return { serverTime: now, waits: entries.map(entry => entry.wait).filter(Boolean),
+  return { emptyQueues: entries.map(entry => entry.empty).filter(Boolean), serverTime: now, waits: entries.map(entry => entry.wait).filter(Boolean),
     socialTasks: entries.map(entry => entry.task).filter(Boolean) };
 }
 
 // Include active links in publication order for administrators.
 async function dashboard(query) {
   const config = await settings();
-  return { video: config.video, follow: config.follow, products: catalogue(config),
+  return { video: config.video, follow: config.follow, subscribe: config.subscribe, products: catalogue(config),
     links: await Link.find({ active: true, ...adminSearch(Link, query) }).sort('_id').lean() };
 }
 
 // Append batches in order and preserve prior completions when restoring links.
-async function saveQueue(admin, { queue, coins, limit, urls }) {
+async function saveQueue(admin, { queue, coins, urls }) {
   if (urls.some(url => !validLink(url))) throw new ApiError('Use HTTPS links excluding TikTok.', 400);
   const links = new Set(urls.map(url => new URL(url).href));
   if (links.size) await Link.bulkWrite([...links].map(url => ({
     updateOne: { filter: { queue, url }, update: { $setOnInsert: { _id: new Link()._id },
       $set: { active: true, ...indexValues({ url }, ['url']) } }, upsert: true },
   })));
-  await Settings.updateOne({ _id: 'store' }, { $set: { [queue]: { coins, limit } } }, { upsert: true });
+  await Settings.updateOne({ _id: 'store' }, { $set: { [queue]: { coins, limit: socialLimit } } }, { upsert: true });
   return { saved: true };
 }
 

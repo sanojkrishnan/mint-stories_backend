@@ -1,9 +1,9 @@
-const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const { environment } = require('../config/env');
 
 const { ACCESS_TOKEN_LIFETIME_SECONDS, REFRESH_TOKEN_LIFETIME_MS,
-  OTP_CODE_LIFETIME_MS, ADMIN_TOKEN_LIFETIME_SECONDS } = require('../config/policy');
+  ADMIN_TOKEN_LIFETIME_SECONDS } = require('../config/policy');
 
 /** Signs an access token for a user for the configured 15-minute lifetime. */
 function createAccessToken(user, sessionId = randomBytes(24).toString('hex')) {
@@ -22,26 +22,6 @@ function createRefreshToken() {
 /** Hashes an opaque refresh token before it is stored or queried. */
 function hashRefreshToken(token) {
   return createHash('sha256').update(token).digest('hex');
-}
-
-/** HMAC-hashes an OTP with a server-side secret before persistence. */
-function hashOtpCode(email, code) {
-  return createHmac('sha256', environment.otpHashSecret)
-    .update(`${email.toLowerCase()}:${code}`)
-    .digest('hex');
-}
-
-/** Creates a zero-padded six-digit email verification code. */
-function createOtpCode() {
-  return String(randomInt(0, 1_000_000)).padStart(6, '0');
-}
-
-/** Compares a supplied OTP with its stored hash without timing-sensitive string comparison. */
-function verifyOtpCode(email, code, storedHash) {
-  const actualHash = Buffer.from(hashOtpCode(email, code), 'hex');
-  const expectedHash = Buffer.from(storedHash, 'hex');
-
-  return actualHash.length === expectedHash.length && timingSafeEqual(actualHash, expectedHash);
 }
 
 /** Verifies an access token and returns its user identifier. */
@@ -88,15 +68,11 @@ function validateSession(payload, purpose) {
 module.exports = {
   ACCESS_TOKEN_LIFETIME_SECONDS,
   ADMIN_TOKEN_LIFETIME_SECONDS,
-  OTP_CODE_LIFETIME_MS,
   REFRESH_TOKEN_LIFETIME_MS,
   createAccessToken,
   createAdminToken,
-  createOtpCode,
   createRefreshToken,
-  hashOtpCode,
   hashRefreshToken,
   verifyAccessToken,
   verifyAdminToken,
-  verifyOtpCode,
 };

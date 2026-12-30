@@ -16,18 +16,25 @@ const { EpisodeLike, EpisodeShare } = require('../src/models/EpisodeSocial');
 const { PushDevice } = require('../src/models/Release');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
-const password = 'green meadow over the mountains';
+// Simulate verified Google subjects without making network calls.
+process.env.GOOGLE_WEB_CLIENT_ID = 'test.apps.googleusercontent.com';
+test.mock.method(require('google-auth-library').OAuth2Client.prototype, 'verifyIdToken', async ({ idToken }) => {
+  if (idToken === 'invalid') throw new Error('Rejected');
+  return { getPayload: () => ({ email_verified: true, email: idToken, sub: 'subject-' + idToken }) };
+});
+
 const auth = createAuthService();
 const client = request(createApp({ authService: auth }));
 
 // Verify authenticated sign-in for both identifiers using isolated database fixtures.
 for (const contact of [{ email: 'member@example.com' }, { phone: '+919900001234' }]) {
   test('guest transfer with ' + Object.keys(contact)[0], async () => {
+    const email = contact.email || 'linked@example.com';
     const episodeId = new Types.ObjectId();
     const dramaId = new Types.ObjectId();
     const taskId = new Types.ObjectId();
     const member = await User.create({ ...contact, type: 'registered', displayName: 'Member',
-      passwordHash: await auth.passwords.hashPassword(password), coins: 50, sessionVersion: 1,
+      googleId: 'subject-' + email, coins: 50, sessionVersion: 1,
       startedEpisodes: [episodeId], social: { video: { count: 2, day: '2026-12-25' } } });
     const guest = (await client.post('/api/v1/auth/guest').send({}).expect(201)).body.data;
     const userId = guest.user.id;
@@ -52,10 +59,10 @@ for (const contact of [{ email: 'member@example.com' }, { phone: '+919900001234'
     await Claim.create({ userId, taskId, status: 'approved' });
     await Invitation.create({ userId, taskId, day: '2026-12-25' });
     await PushDevice.create({ userId, token: userId });
-    const path = '/api/v1/auth/password/login';
-    await client.post(path).set('Authorization', header).send({ ...contact, password: password + 'wrong' }).expect(401);
+    const path = '/api/v1/auth/social';
+    await client.post(path).set('Authorization', header).send({ provider: 'google', token: 'invalid' }).expect(400);
     assert.equal((await User.findById(userId)).coins, 27);
-    const result = await client.post(path).set('Authorization', header).send({ ...contact, password }).expect(200);
+    const result = await client.post(path).set('Authorization', header).send({ provider: 'google', token: email }).expect(200);
     assert.equal(result.body.data.user.id, member.id);
     assert.equal(await User.findById(userId), null);
     const account = await User.findById(member.id).select('+openedReleases');
@@ -84,7 +91,7 @@ for (const contact of [{ email: 'member@example.com' }, { phone: '+919900001234'
 test('interrupted transfer resumes after wallet commit', async () => {
   const email = 'resume@example.com';
   const member = await User.create({ type: 'registered', email, coins: 10,
-    passwordHash: await auth.passwords.hashPassword(password) });
+    googleId: 'subject-' + email });
   const guest = await User.create({ type: 'guest', coins: 4 });
   await Favorite.create({ userId: guest.id, dramaId: new Types.ObjectId() });
   const original = PushDevice.updateMany;
@@ -95,7 +102,7 @@ test('interrupted transfer resumes after wallet commit', async () => {
     PushDevice.updateMany = original;
   }
   assert.ok(await User.exists({ _id: guest.id, deletionPending: true }));
-  await client.post('/api/v1/auth/password/login').send({ email, password }).expect(200);
+  await client.post('/api/v1/auth/social').set('Authorization', 'Bearer ' + (await auth.createGuest()).accessToken).send({ provider: 'google', token: email }).expect(200);
   assert.equal(await User.findById(guest.id), null);
   await resumeGuestMerges();
   assert.equal((await User.findById(member.id)).coins, 14);
@@ -105,14 +112,15 @@ test('interrupted transfer resumes after wallet commit', async () => {
 
 // Accounts created before ad receipts were introduced must still merge both ways.
 test('legacy guest and member without receipt arrays retain rewards and profile data', async () => {
+  const email = 'legacy@example.com';
   const phone = '+919900001235';
   const member = await User.create({ type: 'registered', phone, coins: 19,
-    passwordHash: await auth.passwords.hashPassword(password) });
+    googleId: 'subject-' + email });
   const guest = (await client.post('/api/v1/auth/guest').send({}).expect(201)).body.data;
   await User.updateOne({ _id: guest.user.id }, { coins: 7, displayName: 'Returning viewer' });
   await User.updateMany({ _id: { $in: [member.id, guest.user.id] } }, { $unset: { adReceipts: 1 } });
-  const login = await client.post('/api/v1/auth/password/login')
-    .set('Authorization', 'Bearer ' + guest.accessToken).send({ phone, password }).expect(200);
+  const login = await client.post('/api/v1/auth/social')
+    .set('Authorization', 'Bearer ' + guest.accessToken).send({ provider: 'google', token: email }).expect(200);
   assert.equal(login.body.data.user.id, member.id);
   const account = await User.findById(member.id);
   assert.equal(account.coins, 26);

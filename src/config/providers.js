@@ -19,8 +19,4 @@ module.exports = {
   get pushToken() { return process.env.EXPO_ACCESS_TOKEN; },
   // Shared authorization header for purchase callbacks.
   get purchaseSecret() { return process.env.REVENUECAT_WEBHOOK_SECRET; },
-  // SMS delivery endpoint and its matching token.
-  get smsUrl() { return process.env.OTP_DELIVERY_URL; },
-  // Keep the SMS token server-side.
-  get smsToken() { return process.env.OTP_DELIVERY_TOKEN; },
 };

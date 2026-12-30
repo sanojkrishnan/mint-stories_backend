@@ -1,3 +1,4 @@
+const { pendingReward } = require('./rewardCollection.service');
 const { adminSearch } = require('./catalogueSearch.service');
 const User = require('../models/User');
 const Drama = require('../models/Drama');
@@ -9,11 +10,8 @@ const builtin = require('./builtinRewards.service');
 const social = require('./socialRewards.service');
 const { isVip } = require('./purchase.service');
 
-// Direct check-in is reserved for ad-free members.
-exports.checkin = async function checkin(user) {
-  if (!isVip(user)) throw new ApiError('Watch one ad to check in.', 403, 'AD_REQUIRED');
-  return builtin.checkin(user);
-};
+const daily = require('./dailyAds.service');
+exports.checkin = builtin.checkin;
 
 const { environment } = require('../config/env');
 const { price, maxFreeEpisodes } = require('../config/rewards');
@@ -103,21 +101,26 @@ exports.vipOffers = async function vipOffers(user) {
   return { products: social.catalogue(await social.settings(), user).filter(product => product.days) };
 };
 
+// Honor invitations recorded before the one-time sharing rule.
+async function previouslyInvited(user) {
+  return !!user.invitationDay || !!await Invitation.exists({ userId: user._id, status: 'approved' });
+}
+
 // Return only this viewer's progress and available tasks.
 exports.list = async function list(user) {
-  const tasks = await Task.find({ active: true, _id: { $nin: user.completedTasks } }).lean();
+  const tasks = await Task.find({ active: true, builtin: { $ne: 'video' }, $or: [{ kind: 'ad' }, { _id: { $nin: user.completedTasks } }] }).lean();
   const date = builtin.today();
-  const invited = user.invitationDay === date || await Invitation.exists({ userId: user._id, day: date, status: 'approved' });
+  const invited = tasks.some(task => task.builtin === 'invite') && await previouslyInvited(user);
   const visible = tasks.filter(task => (!isVip(user) || task.kind !== 'ad') && (task.builtin !== 'invite' || !invited));
   const config = await social.settings();
   const { socialTasks, ...schedule } = await social.socialWallet(user, config);
   const wallet = builtin.walletTasks(user, visible);
   const available = wallet.tasks.filter(task => task.kind === 'ad' ||
-    ['invite', 'share'].includes(task.builtin) || social.validLink(task.url));
+    task.builtin || social.validLink(task.url));
   return { canPurchase: user.type === 'registered', products: social.catalogue(config, user), vipStartedAt: isVip(user) ? user.vipStartedAt ?? null : null,
     vipUntil: isVip(user) ? user.vipUntil : null,
     purchaseCount: user.purchaseIds?.length || 0, userId: user.id, coins: user.coins, price, freeEpisodes: maxFreeEpisodes, ads,
-    feedbackCoins: feedbackReward(user), checkin: wallet.checkin, tasks: [...socialTasks, ...available], ...schedule,
+    episodeAds: daily.usage(user, 'episode', date), pendingRewards: user.pendingRewards, feedbackCoins: feedbackReward(user), checkin: wallet.checkin, tasks: [...socialTasks, ...available], ...schedule,
     unlocks: user.unlocks, watched: user.adReceipts.map(receipt => receipt.episodeId) };
 };
 
@@ -127,24 +130,18 @@ exports.submit = async function submit(user, { taskId, queue }) {
   const task = await Task.findOne({ _id: taskId, active: true, kind: 'manual' }).lean();
   const unavailable = new ApiError('Task unavailable.', 409);
   if (!task) throw unavailable;
-  const date = builtin.today();
-  if (task.builtin === 'invite') {
-    if (await Invitation.exists({ userId: user._id, day: date, status: 'approved' })) throw unavailable;
-    const result = await User.updateOne({ _id: user._id, deletionPending: { $ne: true }, invitationDay: { $ne: date } },
-      { $set: { invitationDay: date }, $inc: { coins: task.coins } });
-    if (!result.modifiedCount) throw unavailable;
-  } else {
-    const [offer] = builtin.walletTasks(user, [task]).tasks;
-    if (task.builtin !== 'share' && !social.validLink(offer.url)) throw unavailable;
-    if (!(await credit(user._id, taskId, task.coins)).modifiedCount) throw unavailable;
-  }
+  if (task.builtin === 'invite' && await previouslyInvited(user)) throw unavailable;
+  const [offer] = builtin.walletTasks(user, [task]).tasks;
+  if (!['share', 'invite'].includes(task.builtin) && !social.validLink(offer.url)) throw unavailable;
+  if (!(await completeTask(user._id, task)).modifiedCount) throw unavailable;
   return { coins: task.coins };
 };
 
 // Apply a task once even if a callback or launch is retried.
-async function credit(userId, taskId, coins) {
+async function completeTask(userId, task) {
+  const taskId = task._id;
   return User.updateOne({ _id: userId, deletionPending: { $ne: true }, completedTasks: { $ne: taskId } },
-    { $addToSet: { completedTasks: taskId }, $inc: { coins } });
+    { $addToSet: { completedTasks: taskId }, $push: { pendingRewards: pendingReward(task) } });
 }
 
 // Accept only signed provider completions, never a mobile completion flag.
@@ -153,39 +150,36 @@ exports.rewardAd = async function rewardAd({ userId, kind, id, transaction }) {
   if (!user) return;
   if (kind === 'checkin') {
     if (id !== builtin.today()) return;
-    try { await builtin.checkin(user); }
-    catch (error) { if (error.code !== 'ALREADY_CHECKED_IN') throw error; }
-    return;
+    return daily.record(user, kind, transaction, id);
   }
   if (kind === 'task') {
-    const task = await Task.findOne({ _id: id, active: true, kind: 'ad' });
-    if (task?.builtin === 'video') return builtin.rewardVideo(userId, transaction, task.coins);
-    if (task) await credit(userId, task._id, task.coins);
+    const task = await Task.findOne({ _id: id, active: true, kind: 'ad', builtin: { $ne: 'video' } });
+    if (task) return daily.record(user, kind, transaction, builtin.today(), task);
     return;
   }
   if (kind !== 'episode' || await checkEpisode(user, id)) return;
-  const viewer = await User.findOneAndUpdate({
-    _id: userId, deletionPending: { $ne: true }, unlocks: { $ne: id }, 'adReceipts.transaction': { $ne: transaction },
-  }, { $push: { adReceipts: { transaction, episodeId: id } } }, { new: true })
-    || await User.findById(userId);
+  const viewer = await daily.record(user, kind, transaction, builtin.today(), id) || await User.findById(userId);
   if (viewer?.adReceipts.filter(receipt => String(receipt.episodeId) === id).length >= ads) {
     await User.updateOne({ _id: userId, deletionPending: { $ne: true } }, { $addToSet: { unlocks: id } });
   }
 };
 
+exports.collect = require('./rewardCollection.service').collect;
 exports.saveQueue = social.saveQueue;
 exports.removeLink = social.removeLink;
 exports.savePrices = social.savePrices;
 
 // Return the editable catalogue to super admins.
 exports.dashboard = async function dashboard(_admin, { q } = {}) {
-  const [tasks, settings] = await Promise.all([Task.find(adminSearch(Task, q)).sort({ _id: 1 }), social.dashboard(q)]);
+  const [tasks, settings] = await Promise.all([Task.find({ ...adminSearch(Task, q), builtin: { $ne: 'video' } }).sort({ _id: 1 }), social.dashboard(q)]);
+  for (const task of tasks) if (task.kind === 'ad') task.coins = Math.min(task.coins, require('../config/rewards').bonusMax);
   return { tasks, ...settings };
 };
 
 // Publish a new offer to viewers.
 exports.create = async function create(admin, body) {
   if (body.kind === 'manual' && !social.validLink(body.url)) throw new ApiError('Enter a non-TikTok HTTPS link.', 400);
+  if (body.kind === 'ad' && body.coins > require('../config/rewards').bonusMax) throw new ApiError('Ad rewards allow up to 7 coins.', 400);
   return Task.create(body);
 };
 
@@ -193,6 +187,9 @@ exports.create = async function create(admin, body) {
 exports.edit = async function edit(admin, body, params) {
   if (Object.keys(body).some(key => key !== 'coins') && await Task.exists({ _id: params.id, builtin: { $exists: true } })) {
     throw new ApiError('Only the coin amount can change for this reward.', 400, 'FIXED_REWARD');
+  }
+  if (body.coins > require('../config/rewards').bonusMax && await Task.exists({ _id: params.id, kind: 'ad' })) {
+    throw new ApiError('Ad rewards allow up to 7 coins.', 400);
   }
   const task = await Task.findByIdAndUpdate(params.id, { $set: body }, { new: true, runValidators: true });
   if (!task) throw new ApiError('Task unavailable.', 404);

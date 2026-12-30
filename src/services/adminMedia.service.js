@@ -1,3 +1,4 @@
+const { log, failure } = require('./activityLog.service');
 const fs = require('node:fs/promises');
 const { writeMaster, validateRenditions } = require('./hlsManifest');
 const path = require('node:path');
@@ -21,6 +22,7 @@ function createAdminMediaService({
 } = {}) {
   /** Transcodes an uploaded source, stores HLS renditions, and marks the episode ready. */
   async function uploadEpisode(episodeId, upload) {
+    void log('media.upload.started');
     const workDirectory = path.dirname(upload.path);
 
     try {
@@ -47,8 +49,10 @@ function createAdminMediaService({
       if (EpisodeModel === Episode && !episode.hlsPath) {
         await require('./release.service').publish(updatedEpisode, true);
       }
+      void log('media.upload.complete');
       return updatedEpisode;
     } catch (error) {
+      void failure('media.upload.failed', error);
       if (error instanceof ApiError) {
         throw error;
       }

@@ -38,6 +38,11 @@ test('guest episode access, wallet and social permissions', async () => {
   await request(app).post(wallet + '/unlock').set('Authorization', auth).send(paid).expect(409);
   const task = await rewards.create({}, { title: 'Guest link', kind: 'manual', coins: 25, url: 'https://example.org/guest' });
   await request(app).post(wallet + '/claim').set('Authorization', auth).send({ taskId: task.id, opened: true }).expect(200);
+  const receipt = (await User.findById(user.id)).pendingRewards[0];
+  assert.equal((await User.findById(user.id)).coins, 0);
+  const responses = await Promise.all([1, 2].map(() => request(app).post(wallet + '/collect')
+    .set('Authorization', auth).send({ rewardId: receipt.id })));
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
   await request(app).post(wallet + '/unlock').set('Authorization', auth).send(paid).expect(200);
   await request(app).get('/api/v1/episodes/' + paid.episodeId + '/play').set('Authorization', auth).expect(200);
   assert.equal((await User.findById(user.id)).coins, 5);
@@ -78,11 +83,14 @@ test('debits, link rewards and ad credits are idempotent', async () => {
   const launches = await Promise.all([1, 2].map(() => request(app).post(wallet + '/claim').set('Authorization', auth)
     .send({ taskId: task.body.data._id, opened: true })));
   assert.deepEqual(launches.map(item => item.status).sort(), [200, 409]);
-  const ad = await rewards.create(admin, { title: 'Watch ad', kind: 'ad', coins: 8 });
+  const ad = await rewards.create(admin, { title: 'Watch ad', kind: 'ad', coins: 7 });
   await request(app).get(wallet + '/verify?signature=fake').expect(403);
   const event = { userId: user.id, kind: 'task', id: ad.id, transaction: 'abc' };
   await Promise.all([rewards.rewardAd(event), rewards.rewardAd(event)]);
-  assert.equal((await User.findById(user.id)).coins, 100 - price + 17 + 8);
+  for (const reward of (await User.findById(user.id)).pendingRewards) {
+    await request(app).post(wallet + '/collect').set('Authorization', auth).send({ rewardId: reward.id }).expect(200);
+  }
+  assert.equal((await User.findById(user.id)).coins, 100 - price + 17 + 7);
 });
 
 // A retried callback must never count as a second ad.
@@ -105,4 +113,23 @@ test('rewarded playback counts distinct ad receipts and costs no coins', async (
   const refreshed = await User.findById(viewer.id);
   assert.equal(refreshed.coins, 3);
   await rewards.authorizePlayback(refreshed, episode);
+});
+
+// Concurrent ad callbacks share one daily budget per placement.
+test('episode and task ads have independent limits and reset at UTC midnight', async () => {
+  const { record, usage } = require('../src/services/dailyAds.service');
+  const viewer = await User.create({ type: 'guest' });
+  const task = { _id: viewer.id, title: 'Bonus', coins: 30 };
+  const day = '2026-12-01';
+  for (const kind of ['episode', 'task']) {
+    await Promise.all(Array.from({ length: 12 }, (_, index) =>
+      record(viewer, kind, kind + index, day, kind === 'episode' ? viewer.id : task)));
+  }
+  const saved = await User.findById(viewer.id);
+  assert.equal(saved.pendingRewards.length, 10);
+  assert.ok(saved.pendingRewards.every(item => item.coins === 7));
+  assert.equal(saved.adReceipts.length, 10);
+  assert.equal(usage(saved, 'task', '2026-12-02').count, 0);
+  const next = await record(saved, 'episode', 'new', '2026-12-02', viewer.id);
+  assert.equal(usage(next, 'episode', '2026-12-02').count, 1);
 });

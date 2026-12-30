@@ -10,7 +10,7 @@ const identifier = Joi.string().hex().length(24).lowercase().required();
 const coins = Joi.number().integer().min(1).max(1000000);
 
 const { products, welcome } = require('../services/purchase.service');
-const queue = Joi.string().valid('video', 'follow');
+const queue = Joi.string().valid('video', 'follow', 'subscribe');
 
 // Separate mobile completions from privileged settings and provider callbacks.
 module.exports = function rewardRoutes(userModel, AdminUserModel) {
@@ -25,6 +25,7 @@ module.exports = function rewardRoutes(userModel, AdminUserModel) {
   router.get('/rewards', viewer, handle('list'));
   router.post('/rewards/checkin', viewer, handle('checkin'));
   router.post('/rewards/unlock', viewer, validateUserBody(Joi.object({ episodeId: identifier })), handle('unlock'));
+  router.post('/rewards/collect', viewer, validateUserBody(Joi.object({ rewardId: identifier })), handle('collect'));
   router.post('/rewards/claim', viewer, validateUserBody(Joi.object({
     taskId: identifier, queue, opened: Joi.boolean().strict().valid(true).required(),
   })), handle('submit'));
@@ -36,7 +37,7 @@ module.exports = function rewardRoutes(userModel, AdminUserModel) {
   router.patch('/admin/rewards/tasks/:id', admin, validateUserParams(Joi.object({ id: identifier })),
     validateUserBody(Joi.object({ coins, active: Joi.boolean() }).min(1)), handle('edit'));
   router.post('/admin/rewards/queue', admin, validateUserBody(Joi.object({
-    queue: queue.required(), coins: coins.required(), limit: Joi.number().integer().min(1).max(720).required(),
+    queue: queue.required(), coins: coins.required(), limit: Joi.number().integer().min(1).max(10).required(),
     urls: Joi.array().items(Joi.string().trim().uri({ scheme: ['https'] }).max(1000)).required(),
   })), handle('saveQueue'));
   router.post('/admin/rewards/remove-link', admin, validateUserBody(Joi.object({ id: identifier })), handle('removeLink'));

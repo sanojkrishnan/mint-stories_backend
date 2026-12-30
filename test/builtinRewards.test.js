@@ -27,31 +27,47 @@ test('permanent offers preserve amounts and enforce payment rules', async () => 
   const initial = (await client.get(wallet).set('Authorization', auth).expect(200)).body.data;
   assert.deepEqual(initial.checkin.coins, [10,10,20,20,25,30,50]);
   assert.deepEqual(initial.tasks.map(item => item.builtin).sort(),
-    ['bonus','facebook','instagram','invite','share','telegram','video','youtube']);
+    ['bonus','facebook','instagram','invite','share','telegram','youtube']);
   const first = await Task.findOne({ builtin: 'day1' });
   const endpoint = dashboard + '/tasks/' + first.id;
   await client.patch(endpoint).set(owner).send({ active: false }).expect(400);
   await client.patch(endpoint).set(owner).send({ title: 'changed' }).expect(400);
   await client.patch(endpoint).set(owner).send({ coins: 12 }).expect(200);
   await installRewards();
-  assert.equal(await Task.countDocuments(), 15);
-  await client.post(wallet + '/checkin').set('Authorization', auth).expect(403);
-  await User.updateOne({ _id: viewer.id }, { vipUntil: new Date(Date.now() + 60000) });
+  assert.equal(await Task.countDocuments(), 14);
   const checks = await Promise.all([1,2].map(() => client.post(wallet + '/checkin').set('Authorization', auth)));
   assert.deepEqual(checks.map(check => check.status).sort(), [200,409]);
+  for (const reward of (await User.findById(viewer.id)).pendingRewards) {
+    await client.post(wallet + '/collect').set('Authorization', auth).send({ rewardId: reward.id }).expect(200);
+  }
   assert.equal((await User.findById(viewer.id)).coins, 12);
   await User.updateOne({ _id: viewer.id }, { $unset: { vipUntil: 1 } });
-  const video = await Task.findOne({ builtin: 'video' });
-  const event = { userId: viewer.id, kind: 'task', id: video.id };
+  const retired = await Task.create({ builtin: 'video', title: 'Watch rewarded videos', coins: 7, kind: 'ad' });
+  const offers = await rewards.list(await User.findById(viewer.id));
+  assert.ok(!offers.tasks.some(task => task.builtin === 'video'));
+  await rewards.rewardAd({ userId: viewer.id, kind: 'task', id: retired.id, transaction: 'retired' });
+  assert.equal((await User.findById(viewer.id)).pendingRewards.length, 0);
+  const bonus = await Task.findOne({ builtin: 'bonus' });
+  const event = { userId: viewer.id, kind: 'task', id: bonus.id };
   await Promise.all(Array.from({ length: 32 }, (_, index) =>
     rewards.rewardAd({ ...event, transaction: String(index) })));
   await rewards.rewardAd({ ...event, transaction: '1' });
-  assert.equal((await User.findById(viewer.id)).coins, 612);
+  for (const reward of (await User.findById(viewer.id)).pendingRewards) {
+    await client.post(wallet + '/collect').set('Authorization', auth).send({ rewardId: reward.id }).expect(200);
+  }
+  assert.equal((await User.findById(viewer.id)).coins, 82);
   const invite = await Task.findOne({ builtin: 'invite' });
+  assert.equal(invite.title, 'Invite friends');
   const body = { taskId: invite.id, opened: true };
+  await User.updateOne({ _id: viewer.id }, { $set: { invitationDay: '2020-01-01' } });
+  await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(409);
+  await User.updateOne({ _id: viewer.id }, { $unset: { invitationDay: 1 } });
   await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(200);
   await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(409);
-  assert.equal((await User.findById(viewer.id)).coins, 1112);
+  for (const reward of (await User.findById(viewer.id)).pendingRewards) {
+    await client.post(wallet + '/collect').set('Authorization', auth).send({ rewardId: reward.id }).expect(200);
+  }
+  assert.equal((await User.findById(viewer.id)).coins, 582);
 });
 
 // Verify rollover and missed days without changing the system clock.

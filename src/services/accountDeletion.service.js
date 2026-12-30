@@ -1,9 +1,7 @@
 const User = require('../models/User');
-const OtpCode = require('../models/OtpCode');
 const { Claim, Invitation } = require('../models/RewardTask');
 const { EpisodeLike, EpisodeShare } = require('../models/EpisodeSocial');
 const { PushDevice } = require('../models/Release');
-const { matches } = require('./password.service');
 const { ApiError } = require('../middleware/errorHandler');
 const offers = require('./offerHistory.service');
 
@@ -14,22 +12,23 @@ const related = [require('../models/EpisodeView'), require('../models/RefreshTok
 // Keep the account disabled and its contact reserved until all cleanup completes.
 async function finishDeletion(user) {
   await offers.remember(user, user.deletionInstallationHash);
-  const contacts = [user.email, user.phone].filter(Boolean);
   await Promise.all([
     ...related.map(model => model.deleteMany({ userId: user._id })),
-    OtpCode.deleteMany({ email: { $in: contacts.flatMap(value => [value, 'password:' + value]) } }),
   ]);
   await User.deleteOne({ _id: user._id, deletionPending: true });
 }
 
-// Recheck the password and version before accepting an irreversible request.
-async function deleteAccount(viewer, { currentPassword, installationId }) {
-  const account = await User.findOne({ _id: viewer._id, type: 'registered' }).select('+passwordHash');
-  if (!account || !await matches(currentPassword, account.passwordHash)) {
-    throw new ApiError('Current password is incorrect.', 400, 'INVALID_PASSWORD');
+// Verify the linked provider and pin its subject during the deletion update.
+async function deleteAccount(viewer, { providerToken, installationId }) {
+  if (!viewer.googleId && !viewer.facebookId) {
+    throw new ApiError('Contact support to verify this account.', 409, 'NO_PROVIDER');
   }
+  const field = viewer.googleId ? 'googleId' : 'facebookId';
+  const verify = viewer.googleId ? require('./google.service') : require('./facebook.service');
+  const identity = await verify(providerToken);
+  if (identity[field] !== viewer[field]) throw new ApiError('Use the same account.', 400, 'ACCOUNT_MISMATCH');
   const pending = await User.findOneAndUpdate({
-    _id: viewer._id, sessionVersion: viewer.sessionVersion, passwordHash: account.passwordHash,
+    _id: viewer._id, sessionVersion: viewer.sessionVersion, [field]: identity[field],
     deletionPending: { $ne: true },
   }, {
     $set: { deletionPending: true, deletionInstallationHash: offers.installationHash(installationId) },

@@ -32,6 +32,8 @@ async function reconcile(model, source, memberId, fields) {
 
 // Reassign unique records in place, retaining original timestamps and member preferences.
 async function transferUnique(model, guestId, memberId, fields) {
+  // Collision handling requires the unique index even immediately after startup.
+  await model.init();
   for await (const source of model.find({ userId: guestId }).lean().cursor()) {
     try {
       await model.updateOne({ _id: source._id, userId: guestId },

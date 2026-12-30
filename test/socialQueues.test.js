@@ -33,7 +33,7 @@ test('social queues enforce order, separate limits, atomic payout and pricing', 
     return client.post(wallet + '/claim').set('Authorization', auth).send({ taskId, queue, opened: true });
   }
   const initial = await read(dashboard);
-  assert.deepEqual(initial.video, { coins: 4, limit: 8 });
+  assert.deepEqual(initial.video, { coins: 4, limit: 10 });
   assert.deepEqual(initial.follow, initial.video);
   await save('follow', ['https://vm.tiktok.com/abc']).expect(400);
   const videos = ['https://youtu.be/one', 'https://instagram.com/reel/two', 'https://facebook.com/three'];
@@ -49,16 +49,21 @@ test('social queues enforce order, separate limits, atomic payout and pricing', 
   await launch(links[1]._id).expect(409);
   await launch(first.tasks[1]._id, 'follow').expect(200);
   const waiting = await read();
-  assert.equal(waiting.coins, 8);
+  assert.equal(waiting.coins, 0);
+  for (const reward of waiting.pendingRewards) {
+    await client.post(wallet + '/collect').set('Authorization', auth).send({ rewardId: reward._id }).expect(200);
+  }
+  assert.equal((await read()).coins, 8);
   assert.equal(waiting.tasks.length, 0);
   assert.equal(waiting.waits.length, 2);
   assert.ok(waiting.waits[0].available - waiting.serverTime > 110000);
   await User.updateOne({ _id: user.id }, { $set: { 'social.video.next': new Date(0) } });
   await launch(links[1]._id).expect(200);
   await User.updateOne({ _id: user.id }, { $set: { 'social.video.next': new Date(0) } });
+  await User.updateOne({ _id: user.id }, { $set: { 'social.video.count': 10 } });
   await launch(links[2]._id).expect(409);
   await User.updateOne({ _id: user.id }, { $set: { 'social.video.day': '2000-01-01' } });
-  await launch(links[2]._id).expect(200);
+  await launch(links[0]._id).expect(200);
   const prices = Object.fromEntries(initial.products.map(item => [item.id, item.price + 1]));
   await client.post(dashboard + '/prices').set(owner).send(prices).expect(200);
   const current = await read();

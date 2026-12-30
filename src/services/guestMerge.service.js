@@ -10,7 +10,7 @@ function combineQueue(member, guest) {
   if (!member || guest.day > member.day) return guest;
   if (guest.day < member.day) return member;
   return {
-    day: guest.day, count: (member.count || 0) + (guest.count || 0),
+    day: guest.day, ids: [...(member.ids || []), ...(guest.ids || [])], count: (member.count || 0) + (guest.count || 0),
     next: (guest.next || 0) > (member.next || 0) ? guest.next : member.next,
   };
 }
@@ -19,11 +19,11 @@ function combineQueue(member, guest) {
 function accountUpdate(member, guest) {
   const changes = {};
   const additions = { mergedGuests: guest._id };
-  for (const field of ['startedEpisodes', 'completedEpisodes', 'previews', 'unlocks',
-    'completedTasks', 'rewardedVideos', 'openedReleases']) {
+  for (const field of ['renderedEpisodes', 'startedEpisodes', 'completedEpisodes', 'previews', 'unlocks',
+    'completedTasks', 'pendingRewards', 'dailyAds', 'rewardedVideos', 'openedReleases']) {
     if (guest[field]?.length) additions[field] = { $each: guest[field] };
   }
-  for (const field of ['displayName', 'avatarUrl', 'installationHash', 'feedbackRewardedAt']) {
+  for (const field of ['displayName', 'avatarUrl', 'installationHash', 'invitationDay', 'feedbackRewardedAt']) {
     if (guest[field] && !member[field]) changes[field] = guest[field];
   }
   if (String(guest.clearedThroughRelease || '') > String(member.clearedThroughRelease || '')) {
@@ -33,9 +33,10 @@ function accountUpdate(member, guest) {
   if (guest.checkinDate && (guest.checkinDate > (member.checkinDate || '') ||
       (guest.checkinDate === member.checkinDate && guest.checkinDay > member.checkinDay))) {
     changes.checkinDate = guest.checkinDate;
+    changes.checkinCoins = guest.checkinCoins;
     changes.checkinDay = guest.checkinDay;
   }
-  for (const queue of ['video', 'follow']) {
+  for (const queue of ['video', 'follow', 'subscribe']) {
     if (guest.social?.[queue]) changes['social.' + queue] = combineQueue(member.social?.[queue], guest.social[queue]);
   }
   const seen = new Set((member.adReceipts ?? []).map(receipt => receipt.transaction));

@@ -11,10 +11,9 @@ const { createApp } = require('../src/app');
 test('production rejects insecure settings and shared signing keys', () => {
   const config = {
     TRUSTED_PROXY_IPS: '127.0.0.1', API_PUBLIC_BASE_URL: 'https://api.example.com/api/v1',
-    OTP_DELIVERY_URL: 'https://otp.example.com/send', OTP_DELIVERY_TOKEN: 'test',
     MONGODB_URI: 'mongodb://db.example.com/app',
   };
-  for (const key of ['JWT_ACCESS_SECRET', 'JWT_ADMIN_SECRET', 'OTP_HASH_SECRET', 'PLAYBACK_SIGNING_SECRET', 'OFFER_HISTORY_SECRET']) {
+  for (const key of ['JWT_ACCESS_SECRET', 'JWT_ADMIN_SECRET', 'PLAYBACK_SIGNING_SECRET', 'OFFER_HISTORY_SECRET']) {
     config[key] = randomBytes(32).toString('hex');
   }
   const origins = ['https://admin.example.com'];
@@ -22,7 +21,7 @@ test('production rejects insecure settings and shared signing keys', () => {
   assert.throws(() => productionSettings(config, ['*']));
   for (const change of [
     { JWT_ADMIN_SECRET: config.JWT_ACCESS_SECRET }, { TRUSTED_PROXY_IPS: '*' },
-    { API_PUBLIC_BASE_URL: 'http://api.example.com' }, { OTP_DELIVERY_TOKEN: '' },
+    { API_PUBLIC_BASE_URL: 'http://api.example.com' },
     { MONGODB_URI: 'mongodb://db.example.com/app?tls=false' },
   ]) assert.throws(() => productionSettings({ ...config, ...change }, origins));
 });

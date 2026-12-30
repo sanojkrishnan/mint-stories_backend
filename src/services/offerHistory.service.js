@@ -8,7 +8,7 @@ function digest(kind, value) {
 }
 
 // Recognize common Gmail aliases without changing the address used for delivery.
-function identityKeys({ email, phone, googleId, installationHash }) {
+function identityKeys({ email, phone, googleId, facebookId, installationHash }) {
   const keys = [];
   if (email) {
     let address = email.trim().toLowerCase();
@@ -18,6 +18,7 @@ function identityKeys({ email, phone, googleId, installationHash }) {
     keys.push(digest('email', address));
   }
   if (phone) keys.push(digest('phone', phone));
+  if (facebookId) keys.push(digest('facebook', facebookId));
   if (googleId) keys.push(digest('google', googleId));
   if (installationHash) keys.push(installationHash);
   return keys;

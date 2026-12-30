@@ -10,7 +10,7 @@ const { getAnalytics } = require('../src/services/adminAnalytics.service');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
 // Exercise the two clients against the same bookmarks and deduplicated shares.
-test('first frame saves once, respects removal and reports matching counts', async () => {
+test('two distinct episodes save once, respects removal and reports matching counts', async () => {
   const viewer = await User.create({ type: 'registered' });
   const member = 'Bearer ' + createAccessToken(viewer);
   const guest = 'Bearer ' + createAccessToken(await User.create({ type: 'guest' }));
@@ -30,9 +30,11 @@ test('first frame saves once, respects removal and reports matching counts', asy
   const library = '/api/v1/me/favorites?dramaId=' + drama.id;
   const preview = await client.get(first + '/social').set('Authorization', member).expect(200);
   assert.equal(preview.body.data.saveCount, 0);
-  assert.equal((await start(first, guest)).saveCount, 1);
+  assert.equal((await start(first, guest)).saveCount, 0);
+  assert.equal((await start(first, guest)).favorite, false);
+  assert.equal((await start(second, guest)).saveCount, 1);
   await client.delete('/api/v1/favorites/' + drama.id).set('Authorization', guest).expect(200);
-  assert.equal((await start(second, member)).favorite, true);
+  assert.equal((await start(second, member)).favorite, false);
   assert.equal((await start(first, member)).saveCount, 1);
   assert.equal((await client.get(library).set('Authorization', member)).body.data.items.length, 1);
   for (const path of [first, second, second]) {

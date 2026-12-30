@@ -14,13 +14,13 @@ const { returningViewer } = require('../src/services/offerHistory.service');
 const { resumeDeletions } = require('../src/services/accountDeletion.service');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
-const messages = new Map();
-const authService = createAuthService({ email: {
-  // Capture the challenge only inside this test process.
-  async sendOtp(contact, code) { messages.set(contact, code); },
-} });
-const client = request(createApp({ authService }));
-const password = 'test password for deletion';
+// Simulate verified Google subjects without making network calls.
+process.env.GOOGLE_WEB_CLIENT_ID = 'test.apps.googleusercontent.com';
+test.mock.method(require('google-auth-library').OAuth2Client.prototype, 'verifyIdToken', async ({ idToken }) => {
+  if (idToken === 'invalid') throw new Error('Rejected');
+  return { getPayload: () => ({ email_verified: true, email: idToken, sub: 'subject-' + idToken }) };
+});
+const client = request(createApp({ authService: createAuthService() }));
 const auth = '/api/v1/auth/';
 const me = '/api/v1/me';
 
@@ -30,12 +30,10 @@ async function guest(installationId) {
   return 'Bearer ' + response.body.data.accessToken;
 }
 
-// Sign up through real validation and one-time code consumption.
-async function signup(contact, guestToken) {
-  await client.post(auth + 'otp/request').send(contact).expect(202);
-  const signup = client.post(auth + 'otp/verify');
-  if (guestToken) signup.set('Authorization', guestToken);
-  const result = await signup.send({ ...contact, code: messages.get(contact.email || contact.phone), password }).expect(200);
+// Exchange a signed provider identity with a live guest session.
+async function signup({ email }, guestToken) {
+  const result = await client.post(auth + 'social').set('Authorization', guestToken || await guest(randomUUID()))
+    .send({ provider: 'google', token: email }).expect(200);
   return result.body.data;
 }
 
@@ -43,7 +41,7 @@ async function signup(contact, guestToken) {
 test('deletion revokes sessions, removes personal records and blocks welcome offer resets', async () => {
   const installationId = randomUUID();
   const email = 'first.viewer+promo@gmail.com';
-  const body = { currentPassword: password, installationId, confirm: true };
+  const body = { providerToken: email, installationId, confirm: true };
   const visitor = await guest(installationId);
   await client.delete(me).send(body).expect(401);
   await client.delete(me).set('Authorization', visitor).send(body).expect(403);
@@ -53,26 +51,23 @@ test('deletion revokes sessions, removes personal records and blocks welcome off
   const initial = await User.findById(userId);
   assert.equal(initial.coins, 100);
   assert.ok(productsFor(initial).some(item => item.offer));
-  const second = await client.post(auth + 'password/login').send({ email, password }).expect(200);
+  const second = await signup({ email });
   const drama = await Drama.create({ title: 'Preview', status: 'published' });
   const episode = await Episode.create({ dramaId: drama.id, status: 'ready', episodeNumber: 1, hlsPath: 'a/master.m3u8' });
   const episodeId = episode.id;
   await EpisodeLike.create({ userId, episodeId });
-  await client.post(auth + 'password/request').send({ email }).expect(202);
   await client.delete(me).set('Authorization', token).send({ ...body, confirm: false }).expect(400);
-  await client.delete(me).set('Authorization', token).send({ ...body, currentPassword: 'wrong' }).expect(400);
+  await client.delete(me).set('Authorization', token).send({ ...body, providerToken: 'other@example.com' }).expect(400);
   assert.equal(await OfferHistory.countDocuments(), 0);
   await client.delete(me).set('Authorization', token).send(body).expect(204);
   assert.equal(await User.findById(userId), null);
   assert.equal(await EpisodeLike.countDocuments({ userId }), 0);
-  assert.equal(await require('../src/models/OtpCode').countDocuments({ email: 'password:' + email }), 0);
   assert.equal(await require('../src/models/RefreshToken').countDocuments({ userId }), 0);
   await client.get(me).set('Authorization', token).expect(401);
-  await client.get(me).set('Authorization', 'Bearer ' + second.body.data.accessToken).expect(401);
+  await client.get(me).set('Authorization', 'Bearer ' + second.accessToken).expect(401);
   await client.post(auth + 'refresh').send({ refreshToken: session.refreshToken }).expect(401);
-  await client.post(auth + 'password/login').send({ email, password }).expect(401);
   const history = await OfferHistory.find().lean();
-  assert.equal(history.length, 2);
+  assert.equal(history.length, 3);
   for (const entry of history) {
     assert.deepEqual(Object.keys(entry), ['_id']);
     assert.match(entry._id, /^[a-f0-9]{64}$/);
@@ -99,12 +94,12 @@ test('deletion revokes sessions, removes personal records and blocks welcome off
 // Restart cleanup should also cover Google and international phone identities.
 test('interrupted cleanup can resume and remembers phone and Google identities', async () => {
   const phone = '+919876543210';
-  const user = await User.create({ type: 'registered', phone, googleId: 'verified-id', deletionPending: true });
+  const user = await User.create({ type: 'registered', phone, googleId: 'subject-return@example.com', deletionPending: true });
   await resumeDeletions();
   await resumeDeletions();
   assert.equal(await User.findById(user.id), null);
-  assert.equal(await returningViewer({ googleId: 'verified-id' }), true);
-  const session = await signup({ phone });
+  assert.equal(await returningViewer({ googleId: 'subject-return@example.com' }), true);
+  const session = await signup({ email: 'return@example.com' });
   assert.equal((await User.findById(session.user.id)).coins, 0);
 });
 
@@ -125,7 +120,7 @@ test('guest store rejection and one additive registration bonus', async () => {
   const email = 'guestbonus@example.com';
   const member = await signup({ email }, visitor);
   assert.equal(member.user.id, profile.id);
-  await client.post(auth + 'password/login').send({ email, password }).expect(200);
+  await signup({ email });
   const account = await User.findById(profile.id);
   assert.equal(account.coins, 137);
   assert.ok(!account.vipUntil);

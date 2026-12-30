@@ -9,12 +9,13 @@ const queue = new mongoose.Schema({
 const settings = new mongoose.Schema({
   _id: String,
   video: { type: queue, default: () => ({}) },
+  subscribe: { type: queue, default: () => ({}) },
   follow: { type: queue, default: () => ({}) },
   prices: { type: Map, of: Number },
 });
 
 const link = new mongoose.Schema({
-  queue: { type: String, enum: ['video', 'follow'], required: true },
+  queue: { type: String, enum: ['video', 'follow', 'subscribe'], required: true },
   url: { type: String, required: true },
   active: { type: Boolean, default: true },
 }, { timestamps: true });
