@@ -1,4 +1,5 @@
 const { addViewCounts, getSeriesViews } = require('./catalogueViews.service');
+const { sharePendingRead } = require('./sharePendingRead');
 const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Drama = require('../models/Drama');
@@ -180,13 +181,13 @@ function createCatalogueService({
   }
 
   return {
-    getHome,
-    getTrendingPage,
-    getCategories,
-    getDramas,
-    searchDramas,
-    getDramaById,
-    getDramaEpisodes,
+    getHome: sharePendingRead(getHome),
+    getTrendingPage: sharePendingRead(getTrendingPage),
+    getCategories: sharePendingRead(getCategories),
+    getDramas: sharePendingRead(getDramas),
+    searchDramas: sharePendingRead(searchDramas),
+    getDramaById: sharePendingRead(getDramaById),
+    getDramaEpisodes: sharePendingRead(getDramaEpisodes),
   };
 }
 

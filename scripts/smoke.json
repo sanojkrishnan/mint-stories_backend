@@ -1,0 +1,589 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "adminSession": {
+                "name": "adminSession",
+                "path": "::adminSession",
+                "id": "2a6a7ddf8459319175db54643fd5be28",
+                "passes": 1,
+                "fails": 0
+            },
+            "home": {
+                "name": "home",
+                "path": "::home",
+                "id": "f55eb66156c7d05104505c362878691e",
+                "passes": 2,
+                "fails": 0
+            },
+            "adminSeries": {
+                "name": "adminSeries",
+                "path": "::adminSeries",
+                "id": "5303dda6b158241c6394354ccae6ed0f",
+                "passes": 1,
+                "fails": 0
+            },
+            "categories": {
+                "name": "categories",
+                "path": "::categories",
+                "id": "6560d1983b5898104b7f5b4b1e407e85",
+                "passes": 2,
+                "fails": 0
+            },
+            "adminRewards": {
+                "path": "::adminRewards",
+                "id": "c136095f7fdf15a878953addf3e89682",
+                "passes": 1,
+                "fails": 0,
+                "name": "adminRewards"
+            },
+            "search": {
+                "name": "search",
+                "path": "::search",
+                "id": "26b8520e2af4331315c3a77500b7a2a4",
+                "passes": 2,
+                "fails": 0
+            },
+            "trending": {
+                "name": "trending",
+                "path": "::trending",
+                "id": "12d3be58881dee96346b59687577b3c1",
+                "passes": 2,
+                "fails": 0
+            },
+            "detail": {
+                "name": "detail",
+                "path": "::detail",
+                "id": "c8472ced03a7d6e1fb46d0978e21c1c7",
+                "passes": 2,
+                "fails": 0
+            },
+            "episodes": {
+                "path": "::episodes",
+                "id": "c463fd83d60a7f909dd030ab80b21550",
+                "passes": 2,
+                "fails": 0,
+                "name": "episodes"
+            },
+            "overview": {
+                "name": "overview",
+                "path": "::overview",
+                "id": "b20d4a13f459481c250515f4f8867f8f",
+                "passes": 1,
+                "fails": 0
+            },
+            "access": {
+                "name": "access",
+                "path": "::access",
+                "id": "b6eac85f099eef62ce771133d37c6b6a",
+                "passes": 2,
+                "fails": 0
+            },
+            "earnings": {
+                "path": "::earnings",
+                "id": "33bdefc424c3280b30e317838f1ced05",
+                "passes": 1,
+                "fails": 0,
+                "name": "earnings"
+            },
+            "play": {
+                "name": "play",
+                "path": "::play",
+                "id": "8e664c3cfd7b62220400b3ca30d695cc",
+                "passes": 2,
+                "fails": 0
+            },
+            "social": {
+                "name": "social",
+                "path": "::social",
+                "id": "e9ceb6c972704ad8c35271d63106bf31",
+                "passes": 2,
+                "fails": 0
+            },
+            "like": {
+                "path": "::like",
+                "id": "aa59a5625c42fde6724d10ed9e05b3ac",
+                "passes": 2,
+                "fails": 0,
+                "name": "like"
+            },
+            "save": {
+                "fails": 0,
+                "name": "save",
+                "path": "::save",
+                "id": "7876a088a34980d6867df21f8c2d362d",
+                "passes": 2
+            },
+            "library": {
+                "name": "library",
+                "path": "::library",
+                "id": "27e4975459262ef5d6a9c74f680bf67b",
+                "passes": 2,
+                "fails": 0
+            },
+            "progress": {
+                "path": "::progress",
+                "id": "8e742c65f67318b391f1414c8ca3d3bf",
+                "passes": 2,
+                "fails": 0,
+                "name": "progress"
+            },
+            "notifications": {
+                "name": "notifications",
+                "path": "::notifications",
+                "id": "ba4d3d2a4bfed33d7ca53f35bb028a22",
+                "passes": 2,
+                "fails": 0
+            },
+            "history": {
+                "name": "history",
+                "path": "::history",
+                "id": "9afe7c4eb0e0af873bc8379c437d8809",
+                "passes": 2,
+                "fails": 0
+            },
+            "profile": {
+                "name": "profile",
+                "path": "::profile",
+                "id": "3910467d3a5a4c38ae1745ce5750ae19",
+                "passes": 2,
+                "fails": 0
+            },
+            "rewards": {
+                "name": "rewards",
+                "path": "::rewards",
+                "id": "2ad32b04b421c105f8268a826d5ccdf0",
+                "passes": 2,
+                "fails": 0
+            },
+            "vip": {
+                "path": "::vip",
+                "id": "42deab65e44e6081c6d112f6e13ad84c",
+                "passes": 2,
+                "fails": 0,
+                "name": "vip"
+            }
+        }
+    },
+    "metrics": {
+        "route_like": {
+            "avg": 5.890700000000001,
+            "med": 5.890700000000001,
+            "p(95)": 5.90735,
+            "p(99)": 5.90883,
+            "max": 5.9092,
+            "count": 2
+        },
+        "failed_episodes": {
+            "fails": 2,
+            "passes": 0,
+            "value": 0
+        },
+        "vus_max": {
+            "value": 3,
+            "min": 3,
+            "max": 3
+        },
+        "route_adminSeries": {
+            "avg": 14.5403,
+            "med": 14.5403,
+            "p(95)": 14.5403,
+            "p(99)": 14.5403,
+            "max": 14.5403,
+            "count": 1
+        },
+        "route_social": {
+            "med": 8.965250000000001,
+            "p(95)": 9.009034999999999,
+            "p(99)": 9.012927,
+            "max": 9.0139,
+            "count": 2,
+            "avg": 8.965250000000001
+        },
+        "failed_detail": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "failed_profile": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "failed_overview": {
+            "passes": 0,
+            "fails": 1,
+            "value": 0
+        },
+        "http_req_sending": {
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 0,
+            "count": 41,
+            "avg": 0,
+            "med": 0
+        },
+        "failed_adminSeries": {
+            "passes": 0,
+            "fails": 1,
+            "value": 0
+        },
+        "failed_notifications": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "route_play": {
+            "p(95)": 12.60777,
+            "p(99)": 12.683154,
+            "max": 12.702,
+            "count": 2,
+            "avg": 11.759699999999999,
+            "med": 11.759699999999999
+        },
+        "route_library": {
+            "avg": 7.7408,
+            "med": 7.7408,
+            "p(95)": 10.97261,
+            "p(99)": 11.259882,
+            "max": 11.3317,
+            "count": 2
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 9.24276585365854,
+            "med": 6.5195,
+            "p(95)": 27.2166,
+            "p(99)": 29.0075,
+            "max": 29.0823,
+            "count": 41
+        },
+        "failed_adminSession": {
+            "passes": 0,
+            "fails": 1,
+            "value": 0
+        },
+        "iteration_duration": {
+            "max": 1081.8778,
+            "count": 3,
+            "avg": 461.7821666666667,
+            "med": 153.0029,
+            "p(95)": 988.9903099999999,
+            "p(99)": 1063.300302
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 41,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "data_received": {
+            "rate": 105962.98398950418,
+            "count": 114639
+        },
+        "route_progress": {
+            "avg": 9.01895,
+            "med": 9.01895,
+            "p(95)": 13.065124999999998,
+            "p(99)": 13.424785,
+            "max": 13.5147,
+            "count": 2
+        },
+        "route_episodes": {
+            "avg": 7.1587499999999995,
+            "med": 7.1587499999999995,
+            "p(95)": 7.734075,
+            "p(99)": 7.785215,
+            "max": 7.798,
+            "count": 2
+        },
+        "failed_earnings": {
+            "passes": 0,
+            "fails": 1,
+            "value": 0
+        },
+        "failed_rewards": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "failed_social": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "data_sent": {
+            "count": 20943,
+            "rate": 19358.008825026263
+        },
+        "failed_save": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "route_history": {
+            "p(95)": 4.187155,
+            "p(99)": 4.2127110000000005,
+            "max": 4.2191,
+            "count": 2,
+            "avg": 3.8996500000000003,
+            "med": 3.8996500000000003
+        },
+        "failed_library": {
+            "fails": 2,
+            "passes": 0,
+            "value": 0
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 0,
+            "count": 41
+        },
+        "http_req_connecting": {
+            "p(95)": 1.5989,
+            "p(99)": 1.5989,
+            "max": 1.5989,
+            "count": 41,
+            "avg": 0.11699268292682925,
+            "med": 0
+        },
+        "iterations": {
+            "count": 3,
+            "rate": 2.7729564281659167
+        },
+        "vus": {
+            "value": 1,
+            "min": 1,
+            "max": 1
+        },
+        "checks": {
+            "passes": 41,
+            "fails": 0,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        },
+        "failed_home": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "http_reqs": {
+            "count": 41,
+            "rate": 37.8970711849342
+        },
+        "route_overview": {
+            "count": 1,
+            "avg": 29.0823,
+            "med": 29.0823,
+            "p(95)": 29.0823,
+            "p(99)": 29.0823,
+            "max": 29.0823
+        },
+        "http_req_blocked": {
+            "med": 0,
+            "p(95)": 1.5989,
+            "p(99)": 1.5989,
+            "max": 1.5989,
+            "count": 41,
+            "avg": 0.11699268292682925
+        },
+        "route_trending": {
+            "p(95)": 5.360060000000001,
+            "p(99)": 5.370972,
+            "max": 5.3737,
+            "count": 2,
+            "avg": 5.2373,
+            "med": 5.2373
+        },
+        "failed_history": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "failed_trending": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "route_earnings": {
+            "max": 7.8642,
+            "count": 1,
+            "avg": 7.8642,
+            "med": 7.8642,
+            "p(95)": 7.8642,
+            "p(99)": 7.8642
+        },
+        "route_notifications": {
+            "p(99)": 5.0618,
+            "max": 5.0618,
+            "count": 2,
+            "avg": 5.0618,
+            "med": 5.0618,
+            "p(95)": 5.0618
+        },
+        "route_adminRewards": {
+            "med": 11.0214,
+            "p(95)": 11.0214,
+            "p(99)": 11.0214,
+            "max": 11.0214,
+            "count": 1,
+            "avg": 11.0214
+        },
+        "failed_search": {
+            "fails": 2,
+            "passes": 0,
+            "value": 0
+        },
+        "http_req_duration": {
+            "avg": 9.24276585365854,
+            "med": 6.5195,
+            "p(95)": 27.2166,
+            "p(99)": 29.0075,
+            "max": 29.0823,
+            "count": 41,
+            "thresholds": {
+                "p(95)<1000": false
+            }
+        },
+        "route_home": {
+            "p(95)": 28.811365,
+            "p(99)": 28.878512999999998,
+            "max": 28.8953,
+            "count": 2,
+            "avg": 28.05595,
+            "med": 28.05595
+        },
+        "failed_adminRewards": {
+            "passes": 0,
+            "fails": 1,
+            "value": 0
+        },
+        "route_access": {
+            "avg": 11.5045,
+            "med": 11.5045,
+            "p(95)": 11.64175,
+            "p(99)": 11.65395,
+            "max": 11.657,
+            "count": 2
+        },
+        "failed_like": {
+            "fails": 2,
+            "passes": 0,
+            "value": 0
+        },
+        "http_req_waiting": {
+            "avg": 8.858512195121948,
+            "med": 6.5195,
+            "p(95)": 27.2166,
+            "p(99)": 28.64942,
+            "max": 28.8953,
+            "count": 41
+        },
+        "failed_access": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "failed_progress": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "route_profile": {
+            "p(99)": 2.656673,
+            "max": 2.658,
+            "count": 2,
+            "avg": 2.59165,
+            "med": 2.59165,
+            "p(95)": 2.6513649999999997
+        },
+        "route_vip": {
+            "avg": 5.12305,
+            "med": 5.12305,
+            "p(95)": 5.922835,
+            "p(99)": 5.993927,
+            "max": 6.0117,
+            "count": 2
+        },
+        "route_adminSession": {
+            "avg": 17.605,
+            "med": 17.605,
+            "p(95)": 17.605,
+            "p(99)": 17.605,
+            "max": 17.605,
+            "count": 1
+        },
+        "route_detail": {
+            "avg": 5.80005,
+            "med": 5.80005,
+            "p(95)": 6.2020349999999995,
+            "p(99)": 6.237767,
+            "max": 6.2467,
+            "count": 2
+        },
+        "route_save": {
+            "avg": 5.10425,
+            "med": 5.10425,
+            "p(95)": 5.298875,
+            "p(99)": 5.316175,
+            "max": 5.3205,
+            "count": 2
+        },
+        "route_search": {
+            "p(99)": 12.023717000000001,
+            "max": 12.0257,
+            "count": 2,
+            "avg": 11.92655,
+            "med": 11.92655,
+            "p(95)": 12.015785000000001
+        },
+        "http_req_receiving": {
+            "avg": 0.3842536585365854,
+            "med": 0.4373,
+            "p(95)": 0.999,
+            "p(99)": 1.00094,
+            "max": 1.0013,
+            "count": 41
+        },
+        "route_categories": {
+            "p(99)": 6.428154,
+            "max": 6.4337,
+            "count": 2,
+            "avg": 6.1564,
+            "med": 6.1564,
+            "p(95)": 6.40597
+        },
+        "failed_vip": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "failed_play": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "route_rewards": {
+            "med": 8.424800000000001,
+            "p(95)": 8.538920000000001,
+            "p(99)": 8.549064000000001,
+            "max": 8.5516,
+            "count": 2,
+            "avg": 8.424800000000001
+        },
+        "failed_categories": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        }
+    }
+}

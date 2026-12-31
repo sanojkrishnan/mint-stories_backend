@@ -42,23 +42,26 @@ exports.recordStart = async function recordStart(user, episode) {
 // Check publication before granting access or applying a payment.
 async function checkEpisode(user, episodeId, episode) {
   const item = episode || await Episode.findOne({ _id: episodeId, status: 'ready' });
-  if (!item?.hlsPath || item.status !== 'ready' || !Number.isInteger(item.episodeNumber) || item.episodeNumber < 1 ||
-      !await Drama.exists({ _id: item.dramaId, status: 'published' })) {
+  const valid = item?.hlsPath && item.status === 'ready' && Number.isInteger(item.episodeNumber) && item.episodeNumber >= 1;
+  const drama = valid && await Drama.findOne({ _id: item.dramaId, status: 'published' }).select('categoryIds').lean();
+  if (!drama) {
     throw new ApiError('Episode unavailable.', 404, 'EPISODE_NOT_READY');
   }
-  if (item.episodeNumber === 1 || user.unlocks.includes(item._id)) return true;
-  if (item.episodeNumber <= maxFreeEpisodes && item.episodeNumber <= await freeEpisodeLimit(item.dramaId)) return true;
+  if (item.episodeNumber === 1 || user.unlocks.includes(item._id)) return drama;
+  if (item.episodeNumber <= maxFreeEpisodes && item.episodeNumber <= await freeEpisodeLimit(item.dramaId)) return drama;
   if (!await Episode.exists({
     dramaId: item.dramaId, episodeNumber: item.episodeNumber - 1, _id: { $in: startedIds(user) },
   })) throw new ApiError('Start episode ' + (item.episodeNumber - 1) + ' first.', 403, 'PREVIOUS_EPISODE_REQUIRED');
-  return isVip(user);
+  return isVip(user) ? drama : null;
 }
 
 // Apply the same per-series allowance to guests and registered viewers.
 exports.authorizePlayback = async function authorizePlayback(user, episode) {
-  if (!await checkEpisode(user, episode._id, episode)) {
+  const drama = await checkEpisode(user, episode._id, episode);
+  if (!drama) {
     throw new ApiError('Unlock this episode.', 403, 'UNLOCK_REQUIRED');
   }
+  return drama;
 };
 
 // Charge once and grant permanent playback in the same atomic write.
@@ -78,9 +81,10 @@ exports.episodeAccess = async function episodeAccess(user, { id: dramaId }) {
   if (!await Drama.exists({ _id: dramaId, status: 'published' })) {
     throw new ApiError('Drama was not found.', 404, 'DRAMA_NOT_FOUND');
   }
+  const ids = startedIds(user);
   const [freeEpisodes, started] = await Promise.all([
     freeEpisodeLimit(dramaId),
-    Episode.distinct('episodeNumber', { dramaId, _id: { $in: startedIds(user) } }),
+    ids.length ? Episode.distinct('episodeNumber', { dramaId, _id: { $in: ids } }) : [],
   ]);
   const episodes = await Episode.find({
     ...playableEpisodes(dramaId),
@@ -108,12 +112,16 @@ async function previouslyInvited(user) {
 
 // Return only this viewer's progress and available tasks.
 exports.list = async function list(user) {
-  const tasks = await Task.find({ active: true, builtin: { $ne: 'video' }, $or: [{ kind: 'ad' }, { _id: { $nin: user.completedTasks } }] }).lean();
+  const [tasks, config] = await Promise.all([
+    Task.find({ active: true, builtin: { $ne: 'video' }, $or: [{ kind: 'ad' }, { _id: { $nin: user.completedTasks } }] }).lean(),
+    social.settings(),
+  ]);
   const date = builtin.today();
-  const invited = tasks.some(task => task.builtin === 'invite') && await previouslyInvited(user);
+  const [invited, { socialTasks, ...schedule }] = await Promise.all([
+    tasks.some(task => task.builtin === 'invite') && previouslyInvited(user),
+    social.socialWallet(user, config),
+  ]);
   const visible = tasks.filter(task => (!isVip(user) || task.kind !== 'ad') && (task.builtin !== 'invite' || !invited));
-  const config = await social.settings();
-  const { socialTasks, ...schedule } = await social.socialWallet(user, config);
   const wallet = builtin.walletTasks(user, visible);
   const available = wallet.tasks.filter(task => task.kind === 'ad' ||
     task.builtin || social.validLink(task.url));

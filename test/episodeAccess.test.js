@@ -12,6 +12,25 @@ const { installRewards, today } = require('../src/services/builtinRewards.servic
 const { createAccessToken } = require('../src/services/token.service');
 require('../test-support/analyticsDatabase').useAnalyticsDatabase();
 
+// Keep analytics tied to the publication check without caching the next playback grant.
+test('playback reads one published drama and checks again after it is hidden', async context => {
+  const user = await User.create({ type: 'guest' });
+  const categoryId = new (require('mongoose').Types.ObjectId)();
+  const drama = await Drama.create({ title: 'Snapshot', status: 'published', categoryIds: [categoryId] });
+  const episode = await Episode.create({ dramaId: drama.id, episodeNumber: 1, status: 'ready',
+    hlsPath: 'a/master.m3u8', durationSeconds: 90 });
+  const read = context.mock.method(Drama, 'findOne');
+  // Send each grant request through normal viewer authentication.
+  const play = () => request(app).get('/api/v1/episodes/' + episode.id + '/play')
+    .set('Authorization', 'Bearer ' + createAccessToken(user));
+  const response = await play().expect(200);
+  assert.equal(read.mock.callCount(), 1);
+  const event = await ViewEvent.findOne({ playbackId: response.body.data.playbackId });
+  assert.deepEqual(event.categoryIds.map(String), [String(categoryId)]);
+  await Drama.updateOne({ _id: drama.id }, { status: 'hidden' });
+  await play().expect(404);
+});
+
 // Exercise sequential coverage and ensure a direct debit cannot bypass it.
 test('ten included episodes per series, then paid access and expiring VIP', async () => {
   const user = await User.create({ type: 'registered', coins: 0 });

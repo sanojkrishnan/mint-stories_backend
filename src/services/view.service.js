@@ -28,7 +28,7 @@ async function findPlayback(user, playbackId) {
 }
 
 // Snapshot the catalogue once and keep the same session on signed URL renewal.
-async function startPlayback(episode, user, previousId) {
+async function startPlayback(episode, user, previousId, authorizedDrama) {
   if (previousId) {
     const event = await findPlayback(user, previousId);
     if (!event.episodeId.equals(episode._id)) {
@@ -37,7 +37,7 @@ async function startPlayback(episode, user, previousId) {
     return previousId;
   }
   if (!(episode.durationSeconds > 0)) return undefined;
-  const drama = await Drama.findOne({ _id: episode.dramaId, status: 'published' });
+  const drama = authorizedDrama ?? await Drama.findOne({ _id: episode.dramaId, status: 'published' });
   if (!drama) return undefined;
   const startedAt = new Date();
   const event = await ViewEvent.create({

@@ -54,7 +54,7 @@ function createPlaybackService({
       throw new ApiError('Episode is not available for playback.', 404, 'EPISODE_NOT_READY');
     }
 
-    await authorizePlayback(request.user, episode);
+    const drama = await authorizePlayback(request.user, episode);
     const vip = isVip(request.user);
     const deadline = Math.floor(Date.now() / 1000) + PLAYBACK_URL_TTL_SECONDS;
     const expiresAt = vip ? Math.min(deadline, Math.ceil(request.user.vipUntil.getTime() / 1000)) : deadline;
@@ -69,7 +69,7 @@ function createPlaybackService({
       : path.join(path.dirname(episode.hlsPath), quality, 'index.m3u8');
     const url = signedAssetUrl(episode, playlist, expiresAt, request, vip);
     const playbackId = request.user && request.get('DNT') !== '1'
-      ? await startPlayback(episode, request.user, request.get('X-Playback-Id'))
+      ? await startPlayback(episode, request.user, request.get('X-Playback-Id'), drama)
       : undefined;
     await recordStart(request.user, episode);
     return { url, playbackId, vipStartedAt: vip ? request.user.vipStartedAt ?? null : null,
@@ -79,7 +79,8 @@ function createPlaybackService({
 
   /** Streams a signed HLS asset, rewriting manifest references to signed URLs. */
   async function streamAsset({ episodeId, assetPath, expires, signature, vip = false, request, response }) {
-    const episode = await EpisodeModel.findById(episodeId);
+    // Recheck availability for each segment without loading the full episode document.
+    const episode = await EpisodeModel.findById(episodeId, 'status hlsPath', { lean: true });
     const key = assetPath ? `${path.dirname(episode && episode.hlsPath || '')}/${assetPath}` : '';
     const expiry = Number(expires);
 
