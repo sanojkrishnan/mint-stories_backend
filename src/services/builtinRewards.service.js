@@ -14,10 +14,8 @@ const defaults = definitions.map(([builtin, title, coins, kind = 'manual']) => (
 
 // Concurrent starts only insert missing records. Never reset an edited payout.
 async function installRewards() {
-  // Rename existing invitations without replacing the configured payout.
-  const { title } = defaults.find(task => task.builtin === 'invite');
-  await Task.updateOne({ builtin: 'invite', title: 'Invite friends today' },
-    { $set: { title, ...indexValues({ title }, ['title']) } });
+  // Retire the duplicate without touching pending payouts or account history.
+  await Task.updateMany({ builtin: 'invite', active: true }, { $set: { active: false } });
   await Task.bulkWrite(defaults.map(task => ({
     updateOne: { filter: { _id: task._id }, update: { $setOnInsert: { ...task, ...indexValues(task, ['title']) } },
       upsert: true, timestamps: false },
@@ -40,7 +38,7 @@ function streak(user, time = Date.now()) {
 
 // Resolve public destinations from deployment settings without allowing task edits.
 function destination(key) {
-  const name = ['invite', 'share'].includes(key) ? 'APP' : key.toUpperCase();
+  const name = key === 'share' ? 'APP' : key.toUpperCase();
   const value = providers.rewardUrl(name);
   if (!value || !URL.canParse(value)) return;
   const url = new URL(value);

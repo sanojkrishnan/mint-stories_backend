@@ -16,6 +16,7 @@ const { PLAYBACK_URL_TTL_SECONDS, playlistMaxBytes } = require('../config/policy
 function createPlaybackService({
   EpisodeModel = Episode,
   storageService = createStorageService(),
+  media = environment.media,
   signingSecret = environment.playbackSigningSecret,
   publicBaseUrl = environment.apiPublicBaseUrl,
 } = {}) {
@@ -57,7 +58,7 @@ function createPlaybackService({
     const drama = await authorizePlayback(request.user, episode);
     const vip = isVip(request.user);
     const deadline = Math.floor(Date.now() / 1000) + PLAYBACK_URL_TTL_SECONDS;
-    const expiresAt = vip ? Math.min(deadline, Math.ceil(request.user.vipUntil.getTime() / 1000)) : deadline;
+    const expiresAt = vip ? Math.min(deadline, (media.mode === 'edge' ? Math.floor : Math.ceil)(request.user.vipUntil.getTime() / 1000)) : deadline;
     const available = availableQualities(episode);
     const saved = request.user && await SeriesQuality.findOne({
       userId: request.user._id, dramaId: episode.dramaId,
@@ -67,7 +68,9 @@ function createPlaybackService({
     const quality = allowed && available.includes(preferred) ? preferred : 'auto';
     const playlist = quality === 'auto' ? episode.hlsPath
       : path.join(path.dirname(episode.hlsPath), quality, 'index.m3u8');
-    const url = signedAssetUrl(episode, playlist, expiresAt, request, vip);
+    const url = media.mode === 'edge'
+      ? require('./edgeMedia.service').edgeUrl(media, episode, quality, available, vip, expiresAt)
+      : signedAssetUrl(episode, playlist, expiresAt, request, vip);
     const playbackId = request.user && request.get('DNT') !== '1'
       ? await startPlayback(episode, request.user, request.get('X-Playback-Id'), drama)
       : undefined;
@@ -79,6 +82,7 @@ function createPlaybackService({
 
   /** Streams a signed HLS asset, rewriting manifest references to signed URLs. */
   async function streamAsset({ episodeId, assetPath, expires, signature, vip = false, request, response }) {
+    if (media.mode === 'edge') throw new ApiError('Local streaming disabled.', 404);
     // Recheck availability for each segment without loading the full episode document.
     const episode = await EpisodeModel.findById(episodeId, 'status hlsPath', { lean: true });
     const key = assetPath ? `${path.dirname(episode && episode.hlsPath || '')}/${assetPath}` : '';

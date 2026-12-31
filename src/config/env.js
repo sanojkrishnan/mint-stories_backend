@@ -2,7 +2,7 @@ const path = require("node:path");
 const dotenv = require("dotenv");
 const Joi = require("joi");
 
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+if (!process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'test') dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 // Isolated test runs can start on a clean checkout without permanent signing keys.
 if (process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'production') {
@@ -90,6 +90,7 @@ for (const origin of value.CORS_ORIGINS.split(",")) {
 module.exports = {
   environment: {
     nodeEnv: value.NODE_ENV,
+    media: require('./mediaDelivery').mediaDelivery(value),
     trustedProxies: value.NODE_ENV === 'production'
       ? require('./production').productionSettings(value, corsOrigins) : [],
     port: value.PORT,

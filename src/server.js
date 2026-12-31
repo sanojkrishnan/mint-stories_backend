@@ -7,7 +7,8 @@ const { connectDatabase } = require('./config/database');
 
 /** Logs the address after the HTTP server begins listening. */
 function reportServerReady() {
-  void log('server.listening', { port: environment.port });
+  console.info('Media delivery mode', environment.media.mode);
+  void log('server.listening', { media: environment.media.mode, port: environment.port });
   console.info(`API server listening on port ${environment.port}.`);
 }
 

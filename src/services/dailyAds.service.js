@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const { dailyVideos, bonusMax, checkinAds, episodeLimit } = require('../config/rewards');
 const { pendingReward } = require('./rewardCollection.service');
+const cooldownMs = 30_000;
 const limits = { task: dailyVideos, checkin: checkinAds, episode: episodeLimit };
 
 // Use the server date for every counter, including the first request after midnight.
@@ -19,7 +20,7 @@ async function record(user, kind, transaction, day, target) {
       cond: { $and: [{ $eq: ['$$this.day', day] }, { $eq: ['$$this.kind', kind] }] },
     } } }, limits[kind]] },
   };
-  const push = { dailyAds: { day, kind, transaction } };
+  const push = { dailyAds: { day, kind, transaction, cooldownUntil: Date.now() + cooldownMs } };
   if (kind === 'episode') {
     filter.unlocks = { $ne: target };
     push.adReceipts = { transaction, episodeId: target };

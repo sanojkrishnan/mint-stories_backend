@@ -18,7 +18,6 @@ const definitions = [
   ['facebook', 'Follow Mint Stories on Facebook', 20],
   ['youtube', 'Subscribe to Mint Stories on YouTube', 20],
   ['instagram', 'Follow Mint Stories on Instagram', 20],
-  ['invite', 'Invite friends', 500],
   ['share', 'Share Mint Stories with friends', 30],
 ];
 

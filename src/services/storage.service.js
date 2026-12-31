@@ -12,6 +12,7 @@ function createStorageService({ client, bucket = environment.r2Bucket } = {}) {
 
   /** Returns a configured R2 client, failing clearly when deployment settings are absent. */
   function getClient() {
+    if (!storageClient && environment.nodeEnv === 'test') throw new ApiError('Test storage unavailable.', 503);
     if (!storageClient) {
       const settings = [
         environment.r2AccountId,

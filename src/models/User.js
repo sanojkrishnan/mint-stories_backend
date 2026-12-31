@@ -35,7 +35,7 @@ const userSchema = new mongoose.Schema(
     previews: [mongoose.Schema.Types.ObjectId],
     unlocks: [mongoose.Schema.Types.ObjectId],
     checkinDate: String,
-    dailyAds: [{ _id: false, day: String, kind: String, transaction: String }],
+    dailyAds: [{ _id: false, cooldownUntil: Number, day: String, kind: String, transaction: String }],
     checkinCoins: Number,
     checkinDay: Number,
     rewardedVideos: [String],

@@ -37,4 +37,12 @@ function createPlaybackController(playbackService) {
   return { getPlayUrl, streamAsset, setSeriesQuality };
 }
 
-module.exports = { createPlaybackController };
+// Return no viewer information or media bytes to the edge availability probe.
+async function mediaStatus(request, response) {
+  const media = require('../config/env').environment.media;
+  const { id, version } = request.params;
+  const allowed = await require('../services/edgeMedia.service').available(media, request.get('Authorization'), id, version);
+  response.status(allowed ? 204 : 404).end();
+}
+
+module.exports = { createPlaybackController, mediaStatus };

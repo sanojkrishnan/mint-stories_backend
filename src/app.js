@@ -81,6 +81,7 @@ function createApp(options = {}) {
   app.use(cors({ origin: environment.corsOrigins, maxAge: 600 }));
   app.use(morgan(':method :safe-url :status :response-time ms - :res[content-length]'));
   app.use(express.json({ limit: require('./config/policy').jsonBodyLimit, inflate: false }));
+  if (environment.media.mode === 'edge') app.use('/internal/media', require('./routes/mediaStatus.routes'));
   app.use('/api/v1/health', healthRoutes);
   app.use('/api/v1/auth', createAuthRoutes({ authService, userModel }));
   app.use('/api/v1', createCatalogueRoutes({ catalogueService }));

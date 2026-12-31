@@ -27,14 +27,14 @@ test('permanent offers preserve amounts and enforce payment rules', async () => 
   const initial = (await client.get(wallet).set('Authorization', auth).expect(200)).body.data;
   assert.deepEqual(initial.checkin.coins, [10,10,20,20,25,30,50]);
   assert.deepEqual(initial.tasks.map(item => item.builtin).sort(),
-    ['bonus','facebook','instagram','invite','share','telegram','youtube']);
+    ['bonus','facebook','instagram','share','telegram','youtube']);
   const first = await Task.findOne({ builtin: 'day1' });
   const endpoint = dashboard + '/tasks/' + first.id;
   await client.patch(endpoint).set(owner).send({ active: false }).expect(400);
   await client.patch(endpoint).set(owner).send({ title: 'changed' }).expect(400);
   await client.patch(endpoint).set(owner).send({ coins: 12 }).expect(200);
   await installRewards();
-  assert.equal(await Task.countDocuments(), 14);
+  assert.equal(await Task.countDocuments(), 13);
   const checks = await Promise.all([1,2].map(() => client.post(wallet + '/checkin').set('Authorization', auth)));
   assert.deepEqual(checks.map(check => check.status).sort(), [200,409]);
   for (const reward of (await User.findById(viewer.id)).pendingRewards) {
@@ -56,18 +56,21 @@ test('permanent offers preserve amounts and enforce payment rules', async () => 
     await client.post(wallet + '/collect').set('Authorization', auth).send({ rewardId: reward.id }).expect(200);
   }
   assert.equal((await User.findById(viewer.id)).coins, 82);
-  const invite = await Task.findOne({ builtin: 'invite' });
-  assert.equal(invite.title, 'Invite friends');
-  const body = { taskId: invite.id, opened: true };
-  await User.updateOne({ _id: viewer.id }, { $set: { invitationDay: '2020-01-01' } });
-  await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(409);
-  await User.updateOne({ _id: viewer.id }, { $unset: { invitationDay: 1 } });
+  const afterAd = await rewards.list(await User.findById(viewer.id));
+  assert.ok(afterAd.adCooldownUntil > afterAd.serverTime && afterAd.adCooldownUntil <= afterAd.serverTime + 30000);
+  const invite = await Task.create({ builtin: 'invite', title: 'Invite friends', coins: 500, kind: 'manual' });
+  await installRewards();
+  assert.equal((await Task.findById(invite.id)).active, false);
+  assert.ok(!(await rewards.dashboard()).tasks.some(task => task.builtin === 'invite'));
+  await client.post(wallet + '/claim').set('Authorization', auth).send({ taskId: invite.id, opened: true }).expect(409);
+  const share = await Task.findOne({ builtin: 'share' });
+  const body = { taskId: share.id, opened: true };
   await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(200);
   await client.post(wallet + '/claim').set('Authorization', auth).send(body).expect(409);
   for (const reward of (await User.findById(viewer.id)).pendingRewards) {
     await client.post(wallet + '/collect').set('Authorization', auth).send({ rewardId: reward.id }).expect(200);
   }
-  assert.equal((await User.findById(viewer.id)).coins, 582);
+  assert.equal((await User.findById(viewer.id)).coins, 112);
 });
 
 // Verify rollover and missed days without changing the system clock.
