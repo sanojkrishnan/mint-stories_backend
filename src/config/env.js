@@ -5,7 +5,9 @@ const Joi = require("joi");
 if (!process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'test') dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 // Isolated test runs can start on a clean checkout without permanent signing keys.
-if (process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'production') {
+if (process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'production') process.env.NODE_ENV = 'test';
+if (process.env.NODE_ENV === 'test') {
+  process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/mint_stories_test';
   for (const name of ['JWT_ACCESS_SECRET', 'JWT_ADMIN_SECRET', 'PLAYBACK_SIGNING_SECRET', 'OFFER_HISTORY_SECRET']) {
     if (!process.env[name]) process.env[name] = require('node:crypto').randomBytes(48).toString('hex');
   }

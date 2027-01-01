@@ -14,7 +14,7 @@ function mediaDelivery(env) {
     const url = new URL(env.MEDIA_WORKER_BASE_URL);
     const simulated = !production && url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
     if ((!simulated && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash ||
-        url.pathname !== '/' || (production && (!url.hostname.includes('.') || /^\d+\./.test(url.hostname))) ||
+        url.pathname !== '/' || /[?#]/.test(env.MEDIA_WORKER_BASE_URL) || (production && (!url.hostname.includes('.') || /^\d+\./.test(url.hostname))) ||
         (env.NODE_ENV === 'test' && !simulated)) throw Error();
     origin = url.origin;
   } catch { bad.push('MEDIA_WORKER_BASE_URL'); }
@@ -32,7 +32,10 @@ function mediaDelivery(env) {
   if (production) {
     if (!/^[0-9a-f]{32}$/i.test(env.R2_ACCOUNT_ID || '')) bad.push('R2_ACCOUNT_ID');
     if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(env.R2_BUCKET || '')) bad.push('R2_BUCKET');
-    for (const key of ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']) if (!env[key]?.trim()) bad.push(key);
+    for (const key of ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']) {
+      if (!/^[a-zA-Z0-9_+\/=-]{20,128}$/.test(env[key] || '')) bad.push(key);
+    }
+    if (env.R2_ACCESS_KEY_ID && env.R2_ACCESS_KEY_ID === env.R2_SECRET_ACCESS_KEY) bad.push('R2_SECRET_ACCESS_KEY');
   }
   if (bad.length) throw new Error('Invalid edge configuration: ' + bad.join(', '));
   return { mode: 'edge', origin, kid, privateKey, secret };

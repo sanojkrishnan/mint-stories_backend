@@ -12,11 +12,12 @@ Use Node.js 20.19 or newer, npm and an isolated MongoDB database. Media workflow
 | Routing | API_PUBLIC_BASE_URL, CORS_ORIGINS, TRUSTED_PROXY_IPS |
 | Independent server keys | JWT_ACCESS_SECRET, JWT_ADMIN_SECRET, PLAYBACK_SIGNING_SECRET, OFFER_HISTORY_SECRET |
 | Media | R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, MEDIA_WORK_DIR, FFMPEG_PATH, VIDEO_UPLOAD_MAX_MIB |
+| Edge HLS | MEDIA_DELIVERY_MODE, MEDIA_WORKER_BASE_URL, PLAYBACK_SIGNING_KEY_ID, PLAYBACK_PRIVATE_KEY, MEDIA_STATUS_SECRET |
 | Identity | GOOGLE_WEB_CLIENT_ID, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET |
 | Ads | EPISODE_ADS, ADMOB_UNIT_ID, ADMOB_VERIFIER_KEYS_URL, AD_KEYS_CACHE_MS, AD_KEYS_TIMEOUT_MS |
 | Payments and push | REVENUECAT_WEBHOOK_SECRET, EXPO_ACCESS_TOKEN, PUSH_TIMEOUT_MS |
 
-Use independent randomly generated keys. Check src/config/env.js and production.js for validation. Production requires HTTPS, explicit proxy trust, secure MongoDB transport and R2. Local media fallback is limited to development without R2. Set the public origin correctly for signed links.
+Use independent randomly generated keys. Check src/config/env.js and production.js for validation. Production requires HTTPS, explicit proxy trust, secure MongoDB transport, private R2 and the media Worker. Local media storage is limited to development without a complete R2 configuration. Set the public origin correctly for signed links.
 
 - **npm run admin:create** reads INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD. Supply them privately for provisioning and remove them afterward.
 - **npm run seed** and **npm run seed:preview** write test records. Use disposable development data only. Preview generation also needs storage and encoding capacity.
@@ -66,9 +67,16 @@ sequenceDiagram
   end
   API->>DB: Record start and eligible analytics event
   API-->>App: Signed playlist and playback metadata
-  App->>API: Signed playlist and segment requests
-  API->>Media: Read validated asset
-  API-->>App: Rewritten manifest or binary segment
+  alt Edge mode
+    App->>Worker: Signed playlist and segment requests
+    Worker->>API: HEAD current revision before cache
+    Worker->>Media: Private R2 on miss
+    Worker-->>App: Rewritten manifest or binary segment
+  else Local mode
+    App->>API: Signed playlist and segment requests
+    API->>Media: Read validated asset
+    API-->>App: Rewritten manifest or binary segment
+  end
   App->>API: PUT history and POST analytics/view
 ~~~
 
@@ -144,7 +152,7 @@ All paths are relative to **/api/v1**. A colon marks a path parameter and *asset
 | POST | `/episodes/:episodeId/share` | Viewer | social.ts | [social](src/routes/social.routes.js) |
 | GET | `/episodes/:episodeId/social` | Viewer | API only | [social](src/routes/social.routes.js) |
 | POST | `/episodes/:episodeId/social/start` | Viewer | social.ts | [social](src/routes/social.routes.js) |
-| GET | `/episodes/:episodeId/stream/*asset` | Signed URL | Native HLS player | [playback](src/routes/playback.routes.js) |
+| GET | `/episodes/:episodeId/stream/*asset` | Local signed URL | Native HLS player | [playback](src/routes/playback.routes.js) |
 | POST | `/favorites/:dramaId` | Viewer | drama.ts / library.ts | [user](src/routes/user.routes.js) |
 | DELETE | `/favorites/:dramaId` | Viewer | drama.ts / library.ts | [user](src/routes/user.routes.js) |
 | GET | `/for-you` | Viewer | API only | [release](src/routes/release.routes.js) |
@@ -402,4 +410,10 @@ Links to sibling projects assume a shared workspace. Keep this guide synchronize
 
 ## Container deployment
 
-Build the Dockerfile from the backend directory. Provide production settings at runtime through the hosting secret manager. The process runs as the node user and listens on PORT, default 3000. Give it writable temporary space for encoding and writable storage for /app/logs. Keep the API behind an HTTPS reverse proxy. Forward /api/v1 unchanged, replace untrusted forwarding headers, and match the trusted proxy IP list to the actual ingress. Align proxy upload limits and timeouts with media processing. Check health, database startup, R2 upload and signed playback before routing traffic. Start with one scheduler instance until coordination of background jobs is verified.
+Build the Dockerfile from the backend directory. Provide production settings at runtime through the hosting secret manager. The process runs as the node user and listens on PORT, default 3000. Give it writable temporary space for encoding and writable storage for /app/logs. Keep the API behind an HTTPS reverse proxy. Forward /api/v1 and /internal/media unchanged, replace untrusted forwarding headers, and match the trusted proxy IP list to the actual ingress. Align proxy upload limits and timeouts with media processing. Check health, database startup, R2 upload and signed playback before routing traffic. Start with one scheduler instance until coordination of background jobs is verified.
+
+## Edge playback
+
+Normal development starts with local signed HLS. Production requires the private bucket, Worker hostname, ES256 key ID and private key, plus a separate availability secret. See [.env.example](.env.example) for the new variable names. Local stream routes deny access in edge mode. The authenticated HEAD /internal/media/:id/:version route is outside /api/v1 and checks the published revision on every asset. Keep its path, scheme and Authorization header intact at ingress.
+
+Read [selection and credentials](../docs/EDGE_MEDIA_CONFIGURATION.md), [security](../docs/EDGE_MEDIA_SECURITY.md), [isolated tests](../docs/EDGE_MEDIA_LOCAL_TESTING.md), [production setup](../docs/EDGE_MEDIA_PRODUCTION_SETUP.md) and [rollback](../docs/EDGE_MEDIA_ROLLBACK.md).

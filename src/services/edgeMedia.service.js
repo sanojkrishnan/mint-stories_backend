@@ -1,4 +1,5 @@
 const { sign, timingSafeEqual } = require('node:crypto');
+const { Types } = require('mongoose');
 const Episode = require('../models/Episode');
 const Drama = require('../models/Drama');
 const { ApiError } = require('../middleware/errorHandler');
@@ -33,8 +34,15 @@ async function available(config, credential, id, version) {
   const actual = Buffer.from(credential || '');
   const expected = Buffer.from('Bearer ' + config.secret);
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return false;
-  const episode = await Episode.findOne({ _id: id, status: 'ready',
-    hlsPath: 'episodes/' + id + '/' + version + '/master.m3u8' }).select('dramaId').lean();
-  return Boolean(episode && await Drama.exists({ _id: episode.dramaId, status: 'published' }));
+  // Resolve both indexed IDs in one round trip without loading either document into Node.
+  const rows = await Episode.aggregate([
+    { $match: { _id: new Types.ObjectId(id), status: 'ready',
+      hlsPath: 'episodes/' + id + '/' + version + '/master.m3u8' } },
+    { $lookup: { from: Drama.collection.name, localField: 'dramaId', foreignField: '_id',
+      pipeline: [{ $match: { status: 'published' } }, { $project: { _id: 1 } }], as: 'published' } },
+    { $match: { 'published.0': { $exists: true } } },
+    { $project: { _id: 1 } },
+  ]).option({ maxTimeMS: 2000 });
+  return rows.length === 1;
 }
 module.exports = { edgeUrl, available };

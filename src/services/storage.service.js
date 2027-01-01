@@ -39,8 +39,8 @@ function createStorageService({ client, bucket = environment.r2Bucket } = {}) {
 
   // Allow only generated cover and HLS paths on development machines without R2.
   function localMediaPath(key) {
-    if (environment.nodeEnv !== 'development' || client || bucket || environment.r2AccountId ||
-        environment.r2AccessKeyId || environment.r2SecretAccessKey) return;
+    if (environment.nodeEnv !== 'development' || client || (bucket && environment.r2AccountId &&
+        environment.r2AccessKeyId && environment.r2SecretAccessKey)) return;
     if (/^episodes\/[a-f0-9]{24}\/[a-f0-9-]{36}\/(?:master\.m3u8|(?:144|240|360|480|540|720|1080)p\/(?:index\.m3u8|\d+\.ts))$/.test(key)) {
       return path.resolve(__dirname, '../../.local-video', key);
     }
